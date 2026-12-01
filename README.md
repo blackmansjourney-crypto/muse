@@ -40,3 +40,17 @@ deletion after 7 days, and a recap email each day.
 
 Open `/studio`, sign in by email link, add a venue under **Venues** (this also gives you the permanent code
 to print), then tap **New session**.
+
+## Tests
+
+```
+npm install
+npm test              # 52 quick checks: prices, what a guest owns, photo pipeline, concierge, email
+npm run test:hosted   # walks the real flow on a deployed build with made-up guests and photos
+```
+
+`test:hosted` reads `BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+`SUPABASE_SERVICE_ROLE_KEY` from `.env.local` (never committed). It signs in as the studio email,
+creates Guest A and Guest B, uploads three photos, retries one, checks the two guests cannot see each
+other's photos, checks nothing unlocks without payment, revokes access, and cleans up. It opens Stripe
+checkout only to confirm test mode and never pays.
