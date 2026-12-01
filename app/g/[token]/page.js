@@ -38,8 +38,63 @@ export default function GuestPage() {
         links.current.set(key, { url: p.url, file: p.file, at: Date.now() });
       }
     }
+    if (d.state === 'ok' && d.session.consented) {
+      try {
+        localStorage.setItem('muse:last', JSON.stringify({ token, at: Date.now() }));
+      } catch {}
+    }
     setData(d);
   };
+
+  // A nudge when something changes: a chime, a buzz where the phone allows it, and the tab title.
+  const seen = useRef(null);
+  const audio = useRef(null);
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        audio.current = audio.current || new (window.AudioContext || window.webkitAudioContext)();
+        audio.current.resume?.();
+      } catch {}
+    };
+    const back = () => {
+      if (document.visibilityState === 'visible') document.title = 'MUSE';
+    };
+    window.addEventListener('pointerdown', unlock);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, []);
+  useEffect(() => {
+    if (data?.state !== 'ok') return;
+    const cur = { line: data.session.line, n: data.photos.length };
+    const prev = seen.current;
+    seen.current = cur;
+    if (!prev) return;
+    const msg = cur.line === 'up' && prev.line !== 'up' ? 'You\u2019re up' : cur.n > prev.n ? (prev.n ? 'New photos' : 'Your photos are here') : '';
+    if (!msg) return;
+    try {
+      navigator.vibrate?.([220, 120, 220]);
+    } catch {}
+    try {
+      const ctx = audio.current;
+      if (ctx && ctx.state === 'running') {
+        [0, 0.22].forEach((at, i) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.frequency.value = i ? 1175 : 880;
+          g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+          g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + at + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.2);
+          o.connect(g).connect(ctx.destination);
+          o.start(ctx.currentTime + at);
+          o.stop(ctx.currentTime + at + 0.22);
+        });
+      }
+    } catch {}
+    if (document.visibilityState !== 'visible') document.title = '\u25CF ' + msg + ' \u00B7 MUSE';
+  }, [data]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -55,7 +110,7 @@ export default function GuestPage() {
       .catch(() => {});
   }, []);
 
-  usePoll(load, 5000, data?.state !== 'gone' && data?.state !== 'deleted');
+  usePoll(load, 5000, data?.state !== 'gone' && data?.state !== 'deleted', true);
 
   const act = async (body, after) => {
     setBusy(true);
@@ -89,10 +144,28 @@ export default function GuestPage() {
   const who = first(photographer.name) || 'your photographer';
   const names = { photographer: photographer.name, assistant: 'Concierge · AI', guest: 'You' };
 
-  if (!session.consented) return <Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} />;
+  const lockedNow = photos.filter((p) => !p.owned).length;
+  const now = !session.consented
+    ? 'Say yes to get your photos'
+    : !photos.length
+      ? session.line === 'up'
+        ? `Find ${who} now · hold your screen up`
+        : session.line === 'queued' && session.place
+          ? session.place === 1 ? 'You are next · stay close' : `In line · ${session.place - 1} ahead of you`
+          : 'Photos on the way · keep this page open'
+      : !lockedNow
+        ? 'All yours · tap a photo to save it'
+        : data.credits > 0
+          ? `Pick ${data.credits} more · included in your package`
+          : 'Pick your photos · or take the whole night';
+  const wrap = (node) => (
+    <Shell now={now} who={who} canAsk={session.consented} ask={() => setView('chat')}>{node}</Shell>
+  );
+
+  if (!session.consented) return wrap(<Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} />);
 
   if (view === 'chat') {
-    return (
+    return wrap(
       <Chat
         back={() => setView('main')}
         messages={data.messages}
@@ -105,11 +178,11 @@ export default function GuestPage() {
       />
     );
   }
-  if (view === 'data') return <Data back={() => setView('main')} busy={busy} err={err} wipe={() => act({ action: 'delete' }, () => setData({ state: 'deleted' }))} />;
+  if (view === 'data') return wrap(<Data back={() => setView('main')} busy={busy} err={err} wipe={() => act({ action: 'delete' }, () => setData({ state: 'deleted' }))} />);
 
   if (!photos.length) {
-    if (session.line === 'up') return <YourTurn session={session} venue={venue} who={who} />;
-    return <Waiting session={session} venue={venue} who={who} ask={() => setView('chat')} act={act} busy={busy} err={err} />;
+    if (session.line === 'up') return wrap(<YourTurn session={session} venue={venue} who={who} />);
+    return wrap(<Waiting session={session} venue={venue} who={who} ask={() => setView('chat')} act={act} busy={busy} err={err} />);
   }
 
   const locked = photos.filter((p) => !p.owned);
@@ -128,7 +201,7 @@ export default function GuestPage() {
           ? { label: n === 3 ? 'Any three' : 'Any three · one more to pick', price: pr.three, hint: n === 2 ? 'A third photo is already included in this price.' : `Everything from tonight is ${money(pr.all)}.` }
           : { label: 'The whole night', price: pr.all, hint: 'More than three picks, so you get every photo, including ones that arrive later.' };
 
-  return (
+  return wrap(
     <main className="screen" style={{ gap: 16 }}>
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <div>
@@ -224,6 +297,62 @@ export default function GuestPage() {
   );
 }
 
+// The strip at the top always says the one thing to do next, with help a tap away.
+function Shell({ now, who, canAsk, ask, children }) {
+  const [help, setHelp] = useState(false);
+  const [sent, setSent] = useState('');
+  const keep = async () => {
+    const url = window.location.origin + window.location.pathname;
+    const text = 'My MUSE photos: ' + url;
+    let phone = '';
+    try {
+      phone = (localStorage.getItem('muse:phone') || '').replace(/[^\d+]/g, '');
+    } catch {}
+    if (phone) {
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      window.location.href = `sms:${phone}${ios ? '&' : '?'}body=${encodeURIComponent(text)}`;
+      return;
+    }
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'My MUSE photos', url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setSent('Link copied. Paste it somewhere you will find it.');
+    } catch {}
+  };
+  return (
+    <>
+      <div className="nowbar" role="status" aria-live="polite">
+        <span className="cap what"><span className="blink" style={{ width: 5, height: 5 }} />{now}</span>
+        <button className="link cap gold" onClick={() => setHelp(true)} aria-label="Help">? Help</button>
+      </div>
+      {children}
+      {help && (
+        <div className="sheet" role="dialog" aria-label="How this works">
+          <div className="screen">
+            <div className="row"><button className="link cap" onClick={() => setHelp(false)}>← Back</button><span className="cap dim">Help</span></div>
+            <div className="hair" />
+            <h2 className="display">How this<br /><em>works.</em></h2>
+            <div>
+              <div className="step"><span className="n">1</span><span>Say yes. Your photos are private to this page.</span></div>
+              <div className="step"><span className="n">2</span><span>Get shot. If you are in line, this screen changes color when it is your turn. Hold it up so {who} can find you.</span></div>
+              <div className="step"><span className="n">3</span><span>Your photos land here within minutes. Pick the ones you want, pay, save. They stay up for 7 days.</span></div>
+            </div>
+            <div className="cap gold">Right now · {now}</div>
+            <div className="grow" />
+            {sent && <div className="note">{sent}</div>}
+            <button className="btn" onClick={keep}>Text myself this link</button>
+            <div className="note">Closed this page by accident? Open that text, or scan any MUSE code on this phone.</div>
+            {canAsk && <button className="btn2" onClick={() => { setHelp(false); ask(); }}>Ask {who} a question</button>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Consent({ session, venue, who, busy, err, act }) {
   const [name, setName] = useState(session.name || '');
   const [phone, setPhone] = useState('');
@@ -232,7 +361,7 @@ function Consent({ session, venue, who, busy, err, act }) {
       <div className="hero" aria-hidden="true" />
       <div className="heroshade" aria-hidden="true" />
       <div className="row cap" style={{ position: 'absolute', top: 52, left: 28, right: 28 }}><span>{venue.name}</span><span>Muse</span></div>
-      <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); act({ action: 'consent', agree: true, name, phone }); }}>
+      <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); try { if (phone) localStorage.setItem('muse:phone', phone); } catch {} act({ action: 'consent', agree: true, name, phone }); }}>
         <div className="rule" />
         <h1 className="display in">Caught<br /><em>tonight.</em></h1>
         <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>

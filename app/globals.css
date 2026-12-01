@@ -128,3 +128,9 @@ h2.display { margin: 0; font-size: 34px; line-height: 1; }
 .chip { height: 40px; padding: 0 14px; border: 1px solid var(--rule); background: none; font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; display: inline-flex; align-items: center; color: var(--cream); }
 .chip.on { border-color: var(--gold); color: var(--gold); }
 .chip.warn { color: #e0a08a; }
+
+.nowbar { position: fixed; top: 0; left: 0; right: 0; z-index: 15; height: 40px; padding: 0 28px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: rgba(10, 10, 10, .94); border-bottom: 1px solid var(--rule); color: var(--cream); }
+.nowbar .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet { position: fixed; inset: 0; z-index: 30; background: var(--ink); color: var(--cream); overflow-y: auto; }
+.step { display: flex; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.step .n { font-family: var(--f-display), serif; font-size: 34px; line-height: 1; color: var(--gold); min-width: 26px; }

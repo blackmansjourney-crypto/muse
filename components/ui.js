@@ -29,7 +29,7 @@ export function QR({ value, label }) {
 }
 
 // Runs a function now and every few seconds while the page is visible.
-export function usePoll(fn, ms, on = true) {
+export function usePoll(fn, ms, on = true, always = false) {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => {
@@ -38,7 +38,7 @@ export function usePoll(fn, ms, on = true) {
     let timer;
     const tick = async () => {
       if (stop) return;
-      if (document.visibilityState === 'visible') {
+      if (always || document.visibilityState === 'visible') {
         try {
           await ref.current();
         } catch {}
@@ -58,7 +58,7 @@ export function usePoll(fn, ms, on = true) {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', wake);
     };
-  }, [ms, on]);
+  }, [ms, on, always]);
 }
 
 export function Thread({ messages, me, names, follow = true }) {
@@ -77,4 +77,17 @@ export function Thread({ messages, me, names, follow = true }) {
       <div ref={end} />
     </div>
   );
+}
+
+// "Back to my photos" for anyone who closed the tab and scanned or opened MUSE again on the same phone.
+export function Return({ className = 'btn2' }) {
+  const [token, setToken] = useState('');
+  useEffect(() => {
+    try {
+      const last = JSON.parse(localStorage.getItem('muse:last') || 'null');
+      if (last?.token && Date.now() - last.at < 7 * 86400000) setToken(last.token);
+    } catch {}
+  }, []);
+  if (!token) return null;
+  return <a className={className} href={'/g/' + token}>Back to my photos</a>;
 }

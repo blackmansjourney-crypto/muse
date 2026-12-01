@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Powered } from '@/components/ui';
+import { Powered, Return } from '@/components/ui';
 
 export default function Home() {
   return (
@@ -14,6 +14,7 @@ export default function Home() {
         <p className="soft in2" style={{ margin: 0, maxWidth: 300 }}>
           Photos from the night, on your phone before you leave. Scan the code your photographer or venue gives you.
         </p>
+        <Return className="btn" />
         <Link href="/studio" className="btn2 in3">Photographer sign in</Link>
         <Powered />
       </div>

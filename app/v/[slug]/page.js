@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
-import { Powered } from '@/components/ui';
+import { Powered, Return } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
 
 export default function VenueMenu() {
@@ -67,6 +67,7 @@ export default function VenueMenu() {
     try {
       const r = await call(`/api/v/${slug}`, { agree: true, name, phone, spot, look, package: paying ? pkg : null });
       try {
+        localStorage.setItem('muse:phone', phone);
         localStorage.setItem('muse:' + slug, JSON.stringify({ token: r.token, at: Date.now() }));
       } catch {}
       if (r.url) window.location.href = r.url;
@@ -90,7 +91,7 @@ export default function VenueMenu() {
             ? `Photos are on the house tonight, courtesy of ${venue.name}. Get in line and ${who} will come to you.`
             : `${who} is shooting tonight. Choose how you want your photos, get in line, and they land on this phone.`}
         </p>
-        {mine && <a className="btn2" href={'/g/' + mine}>Back to my place in line</a>}
+        {mine ? <a className="btn2" href={'/g/' + mine}>Back to my place in line</a> : <Return />}
         <div className="in3" role="radiogroup" aria-label="Package">
           {options.map((o) => (
             <button type="button" key={o.id} role="radio" aria-checked={pkg === o.id} className={'opt' + (pkg === o.id ? ' on' : '')} onClick={() => setPkg(o.id)}>
