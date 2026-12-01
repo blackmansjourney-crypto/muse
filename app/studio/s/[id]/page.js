@@ -191,7 +191,7 @@ export default function SessionPage() {
           <button className="chip warn" onClick={() => window.confirm('Delete this session and every photo in it for good?') && act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}>Delete session</button>
         </div>
       )}
-      <div className="note">{s.phone || 'No phone'}{s.email ? ' · ' + s.email : ''}{s.freeClaimed ? ' · took the free Story photo' : ''}</div>
+      <div className="note">{s.phone || 'No phone'}{s.email ? ' · ' + s.email : ''}{s.freeClaimed ? ' · took the free Story photo' : ''}{s.spot ? ' · at: ' + s.spot : ''}{s.look ? ' · ' + s.look : ''}</div>
 
       <div className="hair" />
       <div className="cap dim">Messages</div>

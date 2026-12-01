@@ -44,6 +44,8 @@ export async function GET(req, { params }) {
       link: `${appUrl(req)}/g/${session.token}`,
       expiresAt: session.expires_at,
       freeClaimed: !!session.free_photo_id,
+      spot: session.spot,
+      look: session.look,
     },
     venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode },
     photos: (photos || []).map((p, i) => ({

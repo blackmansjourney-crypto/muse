@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
 import { Powered } from '@/components/ui';
+import { SPOTS } from '@/lib/beacon';
 
 export default function VenueMenu() {
   const { slug } = useParams();
@@ -14,9 +15,18 @@ export default function VenueMenu() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [mine, setMine] = useState('');
+  const [spot, setSpot] = useState('');
+  const [look, setLook] = useState('');
+  const [table, setTable] = useState('');
 
   useEffect(() => {
     call(`/api/v/${slug}`).then(setData).catch(() => setData({ state: 'gone' }));
+    const t = new URLSearchParams(window.location.search).get('t');
+    if (t) {
+      const label = 'Table ' + t.slice(0, 12);
+      setTable(label);
+      setSpot(label);
+    }
     try {
       const saved = JSON.parse(localStorage.getItem('muse:' + slug) || 'null');
       if (saved && Date.now() - saved.at < 12 * 3600000) setMine(saved.token);
@@ -55,7 +65,7 @@ export default function VenueMenu() {
     setBusy(true);
     setErr('');
     try {
-      const r = await call(`/api/v/${slug}`, { agree: true, name, phone, package: paying ? pkg : null });
+      const r = await call(`/api/v/${slug}`, { agree: true, name, phone, spot, look, package: paying ? pkg : null });
       try {
         localStorage.setItem('muse:' + slug, JSON.stringify({ token: r.token, at: Date.now() }));
       } catch {}
@@ -91,6 +101,13 @@ export default function VenueMenu() {
         </div>
         <div className="field"><label className="cap" htmlFor="name">Name</label><input id="name" autoComplete="given-name" placeholder="First name" value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="field"><label className="cap" htmlFor="phone">Phone</label><input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="202 555 0100" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+        <div className="cap dim">Where will you be?{venue.homeBase ? ` · ${who} shoots ${venue.homeBase}` : ''}</div>
+        <div className="chips" role="radiogroup" aria-label="Where you are">
+          {[...(table ? [table] : []), ...SPOTS].map((sp) => (
+            <button type="button" key={sp} role="radio" aria-checked={spot === sp} className={'chip' + (spot === sp ? ' on' : '')} onClick={() => setSpot(sp)}>{sp}</button>
+          ))}
+        </div>
+        <div className="field"><label className="cap" htmlFor="look">Wearing</label><input id="look" placeholder="optional · red dress" value={look} maxLength={80} onChange={(e) => setLook(e.target.value)} style={{ fontSize: 18 }} /></div>
         {err && <div className="err">{err}</div>}
         <button className="btn" disabled={busy}>{busy ? 'One moment' : paying ? `Pay ${money(venue.prices[pkg])} · get in line` : 'Yes — put me in line'}</button>
         <div className="note" style={{ textAlign: 'center' }}>

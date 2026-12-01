@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
 import { Powered, usePoll, Thread } from '@/components/ui';
+import { SPOTS } from '@/lib/beacon';
 
 const KEEP_MS = 8 * 60 * 1000;
 
@@ -107,8 +108,8 @@ export default function GuestPage() {
   if (view === 'data') return <Data back={() => setView('main')} busy={busy} err={err} wipe={() => act({ action: 'delete' }, () => setData({ state: 'deleted' }))} />;
 
   if (!photos.length) {
-    if (session.line === 'up') return <YourTurn session={session} who={who} />;
-    return <Waiting session={session} venue={venue} who={who} ask={() => setView('chat')} />;
+    if (session.line === 'up') return <YourTurn session={session} venue={venue} who={who} />;
+    return <Waiting session={session} venue={venue} who={who} ask={() => setView('chat')} act={act} busy={busy} err={err} />;
   }
 
   const locked = photos.filter((p) => !p.owned);
@@ -252,7 +253,7 @@ function Consent({ session, venue, who, busy, err, act }) {
   );
 }
 
-function Waiting({ session, venue, who, ask }) {
+function Waiting({ session, venue, who, ask, act, busy, err }) {
   const queued = session.line === 'queued';
   return (
     <main className="screen">
@@ -262,7 +263,8 @@ function Waiting({ session, venue, who, ask }) {
         <>
           <div className="ringwrap"><div className="ring" /><span className="num" style={{ fontSize: 64 }}>{session.place}</span></div>
           <h1 className="display in" style={{ fontSize: 46 }}>{session.place === 1 ? <>You are<br /><em>next.</em></> : <>You are<br /><em>in line.</em></>}</h1>
-          <p className="soft in2" style={{ margin: 0 }}>Stay close. This page changes the moment {who} is ready for you. Paid guests go first.</p>
+          <p className="soft in2" style={{ margin: 0 }}>Keep this page open. It turns <span style={{ color: session.beacon.bg }}>{session.beacon.name.toLowerCase()}</span> the moment {who} is ready for you{venue.homeBase ? `, ${venue.homeBase}` : ''}. Paid guests go first.</p>
+          <FindMe session={session} who={who} act={act} busy={busy} err={err} />
         </>
       ) : (
         <>
@@ -280,18 +282,59 @@ function Waiting({ session, venue, who, ask }) {
   );
 }
 
-function YourTurn({ session, who }) {
+function FindMe({ session, who, act, busy, err }) {
+  const [look, setLook] = useState(session.look || '');
+  const selfie = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = c.height = 480;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 480, 480);
+      URL.revokeObjectURL(img.src);
+      act({ action: 'selfie', image: c.toDataURL('image/jpeg', 0.8) });
+    };
+    img.src = URL.createObjectURL(file);
+  };
   return (
-    <main className="screen cream">
-      <div className="row cap"><span>Muse</span><span>Now</span></div>
+    <div className="col" style={{ gap: 12 }}>
+      <div className="cap dim">Help {who} find you</div>
+      <div className="chips" role="radiogroup" aria-label="Where you are">
+        {[...new Set([...(session.spot && !SPOTS.includes(session.spot) ? [session.spot] : []), ...SPOTS])].map((sp) => (
+          <button key={sp} role="radio" aria-checked={session.spot === sp} className={'chip' + (session.spot === sp ? ' on' : '')} disabled={busy} onClick={() => act({ action: 'spot', spot: sp, look })}>{sp}</button>
+        ))}
+      </div>
+      <form className="field" onSubmit={(e) => { e.preventDefault(); act({ action: 'spot', spot: session.spot, look }); }}>
+        <input aria-label="What you are wearing" placeholder="Wearing… red dress, birthday sash" value={look} maxLength={80} onChange={(e) => setLook(e.target.value)} onBlur={() => look !== (session.look || '') && act({ action: 'spot', spot: session.spot, look })} style={{ fontSize: 18 }} />
+      </form>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        {session.selfieUrl && <img src={session.selfieUrl} alt="Your selfie" style={{ width: 56, height: 56, objectFit: 'cover' }} />}
+        <label className="btn2" style={{ cursor: 'pointer' }}>
+          {busy ? 'One moment' : session.selfieUrl ? 'Retake selfie' : 'Add a quick selfie'}
+          <input type="file" accept="image/*" capture="user" hidden onChange={selfie} />
+        </label>
+      </div>
+      <div className="note">Only {who} sees it, only to spot you tonight. Deleted with your gallery.</div>
+      {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+function YourTurn({ session, venue, who }) {
+  const b = session.beacon;
+  return (
+    <main className="screen" style={{ background: b.bg, color: b.fg, maxWidth: 'none', alignItems: 'center', textAlign: 'center' }}>
+      <div className="cap" style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'space-between' }}><span>Muse</span><span>Now</span></div>
       <div className="grow" />
-      <div className="rule" style={{ background: '#9a7b2f' }} />
-      <h1 className="display in" style={{ fontSize: 72 }}>You&rsquo;re<br /><em>up.</em></h1>
-      <p className="in2" style={{ margin: 0, color: '#4a453d' }}>Find {who} and show this screen.</p>
-      <div className="hair" />
-      <div className="row"><span className="cap">Your number</span><span className="num" style={{ fontSize: 72 }}>{session.code}</span></div>
+      <div className="cap">Hold this up</div>
+      <div className="display" style={{ fontSize: 'min(46vw, 220px)', lineHeight: 0.9 }}>{session.code}</div>
+      <h1 className="display in" style={{ fontSize: 56 }}>You&rsquo;re <em>up.</em></h1>
+      <p className="in2" style={{ margin: 0, maxWidth: 300 }}>Find {who}{venue.homeBase ? ` ${venue.homeBase}` : ''} and hold your screen up high.</p>
       <div className="grow" />
-      <Powered dark />
+      <div className="cap" style={{ fontSize: 9.5, opacity: 0.7 }}>powered by ATCHÉ</div>
     </main>
   );
 }

@@ -25,6 +25,7 @@ export async function POST(req) {
     price_all: cents(b.price_all, 3500),
     free_story: b.free_story !== false,
     free_list: b.free_list !== false,
+    home_base: clean(b.home_base, 80),
   };
   if (typeof b.logo_path === 'string' && b.logo_path.startsWith(`logos/${me.id}/`)) row.logo_path = b.logo_path;
   const q = b.id

@@ -105,3 +105,9 @@ alter table messages enable row level security;
 -- Private storage for photos and logos. Files are only reachable through short-lived signed links.
 insert into storage.buckets (id, name, public) values ('muse', 'muse', false)
 on conflict (id) do nothing;
+
+-- Finding people in line: where they are, what they look like, and where the photographer shoots.
+alter table sessions add column if not exists spot text;
+alter table sessions add column if not exists look text;
+alter table sessions add column if not exists selfie_path text;
+alter table venues add column if not exists home_base text;

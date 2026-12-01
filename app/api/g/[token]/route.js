@@ -2,7 +2,8 @@ import { db, store, json, fail, body, appUrl, clean, cleanPhone, cleanEmail, sig
 import { entitlement, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, CAP, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout, confirmCheckout } from '@/lib/pay';
 import { conciergeReply, aiOn } from '@/lib/ai';
-import { storyCopy } from '@/lib/photos';
+import { storyCopy, selfieCopy } from '@/lib/photos';
+import { beaconFor } from '@/lib/beacon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,6 +47,7 @@ export async function GET(req, { params }) {
   for (const p of list) paths.push(owns(p) ? p.display_path : p.preview_path, owns(p) ? p.original_path : null);
   if (venue.logo_path) paths.push(venue.logo_path);
   if (session.free_photo_path) paths.push(session.free_photo_path);
+  if (session.selfie_path) paths.push(session.selfie_path);
   const urls = await signMany(paths);
 
   let place = null;
@@ -70,6 +72,10 @@ export async function GET(req, { params }) {
       freePhotoId: session.free_photo_id,
       freeUrl: session.free_photo_path ? urls[session.free_photo_path] || null : null,
       refunded,
+      spot: session.spot,
+      look: session.look,
+      selfieUrl: session.selfie_path ? urls[session.selfie_path] || null : null,
+      beacon: beaconFor(session.code),
     },
     venue: {
       name: venue.name,
@@ -77,6 +83,7 @@ export async function GET(req, { params }) {
       logoUrl: venue.logo_path ? urls[venue.logo_path] || null : null,
       prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
       freeStory: venue.free_story,
+      homeBase: venue.home_base || null,
     },
     photographer: { name: photographer.display_name },
     photos: list.map((p, i) => ({
@@ -156,6 +163,27 @@ export async function POST(req, { params }) {
         if (reply) await db().from('messages').insert({ session_id: session.id, sender: 'assistant', body: reply });
       }
     }
+    return json({ ok: true });
+  }
+
+  if (b.action === 'spot') {
+    await db().from('sessions').update({ spot: clean(b.spot, 40), look: clean(b.look, 80) }).eq('id', session.id);
+    return json({ ok: true });
+  }
+
+  if (b.action === 'selfie') {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image || ''));
+    if (!m || m[2].length > 900000) return fail('That photo is too large. Try again.');
+    let out;
+    try {
+      out = await selfieCopy(Buffer.from(m[2], 'base64'));
+    } catch {
+      return fail('Could not read that photo. Try again.');
+    }
+    const path = `sessions/${session.id}/selfie.jpg`;
+    const up = await store().upload(path, out, { contentType: 'image/jpeg', upsert: true });
+    if (up.error) return fail('Could not save that. Try again.', 500);
+    await db().from('sessions').update({ selfie_path: path }).eq('id', session.id);
     return json({ ok: true });
   }
 

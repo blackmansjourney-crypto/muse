@@ -227,10 +227,12 @@ function NewSession({ venues, back, done }) {
 function Line({ venues, go }) {
   const [venueId, setVenueId] = useState(venues[0]?.id);
   const [line, setLine] = useState(null);
+  const [base, setBase] = useState('');
   const load = async () => {
     if (!venueId) return;
     const r = await studio('/api/studio/line?venueId=' + venueId);
     setLine(r.line);
+    setBase(r.homeBase || '');
   };
   usePoll(load, 5000, !!venueId);
   useEffect(() => {
@@ -243,6 +245,8 @@ function Line({ venues, go }) {
   };
   if (!venues.length) return <div className="note">Add a venue first.</div>;
   const label = { one: 'One', three: 'Three', all: 'Whole night' };
+  const ios = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const sms = (r) => `sms:${r.phone}${ios ? '&' : '?'}body=${encodeURIComponent(`You're up for your MUSE photos. Find me${base ? ' ' + base : ''} and hold up your screen. Your number is ${r.code}.`)}`;
   return (
     <>
       {venues.length > 1 && (
@@ -253,14 +257,23 @@ function Line({ venues, go }) {
       ) : (
         <div className="list">
           {line.map((r, i) => (
-            <div key={r.id} className="item">
-              <button className="link" style={{ textAlign: 'left' }} onClick={() => go(r.id)}>
-                <span className="name">{i + 1}. {r.name || 'Guest'} <span className="dim" style={{ fontSize: 15 }}>{r.code}</span></span><br />
-                <span className={'cap ' + (r.paid ? 'gold' : 'dim')}>{r.status === 'up' ? 'Called · ' : ''}{r.paid ? 'Paid · ' + label[r.package] : 'List'}</span>
+            <div key={r.id} className="item" style={{ alignItems: 'flex-start' }}>
+              <button className="link" style={{ textAlign: 'left', display: 'flex', gap: 12, alignItems: 'flex-start' }} onClick={() => go(r.id)}>
+                {r.selfieUrl
+                  ? <img src={r.selfieUrl} alt={`${r.name || 'Guest'} selfie`} style={{ width: 64, height: 64, objectFit: 'cover', borderBottom: `3px solid ${r.beacon.bg}` }} />
+                  : <span aria-hidden="true" style={{ width: 64, height: 64, background: r.beacon.bg, flexShrink: 0 }} />}
+                <span>
+                  <span className="name">{i + 1}. {r.name || 'Guest'} <span className="dim" style={{ fontSize: 15 }}>{r.code}</span></span><br />
+                  <span className={'cap ' + (r.paid ? 'gold' : 'dim')}>{r.status === 'up' ? 'Called · ' : ''}{r.paid ? 'Paid · ' + label[r.package] : 'List'} · {r.beacon.name}</span><br />
+                  <span className="note">{[r.spot, r.look].filter(Boolean).join(' · ') || 'No location given'}</span>
+                </span>
               </button>
-              {r.status === 'queued'
-                ? <button className="chip on" onClick={() => act(r.id, 'call_up')}>You&rsquo;re up</button>
-                : <button className="chip" onClick={() => act(r.id, 'line_done')}>Done</button>}
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {r.status === 'queued'
+                  ? <button className="chip on" onClick={() => act(r.id, 'call_up')}>You&rsquo;re up</button>
+                  : <button className="chip" onClick={() => act(r.id, 'line_done')}>Done</button>}
+                {r.phone && <a className="chip" href={sms(r)}>Text</a>}
+              </span>
             </div>
           ))}
         </div>
@@ -307,7 +320,9 @@ function VenueForm({ venue, back }) {
     free_story: venue?.free_story ?? true,
     free_list: venue?.free_list ?? true,
     logo_path: venue?.logo_path || null,
+    home_base: venue?.home_base || '',
   }));
+  const [tableNo, setTableNo] = useState('');
   const [logoName, setLogoName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -358,6 +373,8 @@ function VenueForm({ venue, back }) {
       <div className="field"><label className="cap" htmlFor="vn">Name</label><input id="vn" required value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Chi-Cha" /></div>
       <div className="field"><label className="cap" htmlFor="vs">Link</label><input id="vs" value={f.slug} onChange={(e) => set('slug', e.target.value)} placeholder="chicha" autoCapitalize="none" /></div>
       <div className="note">The link name is printed into this venue&rsquo;s permanent code. Do not change it after printing.</div>
+      <div className="field"><label className="cap" htmlFor="hb">I shoot</label><input id="hb" value={f.home_base} onChange={(e) => set('home_base', e.target.value)} placeholder="by the gold sign" style={{ fontSize: 18 }} /></div>
+      <div className="note">Where guests should come when called. Shown as &ldquo;Find you by the gold sign&rdquo; on their screen and in your text.</div>
       <div className="chips">{modes.map(([id, label]) => <button type="button" key={id} className={'chip' + (f.pricing_mode === id ? ' on' : '')} onClick={() => set('pricing_mode', id)}>{label}</button>)}</div>
       {f.pricing_mode === 'guest_pays' ? (
         <>
@@ -385,6 +402,10 @@ function VenueForm({ venue, back }) {
           <div className="cap dim">Permanent code · lanyards, tents, cards</div>
           <QR value={link} label={`Code for ${saved.name}`} />
           <div className="note" style={{ textAlign: 'center', overflowWrap: 'anywhere' }}>{link}</div>
+          <div className="hair" />
+          <div className="cap dim">Table code · tells you which table they are at</div>
+          <div className="field"><label className="cap" htmlFor="tn">Table</label><input id="tn" inputMode="numeric" placeholder="12" value={tableNo} onChange={(e) => setTableNo(e.target.value.replace(/[^\w-]/g, '').slice(0, 12))} /></div>
+          {tableNo && <><QR value={`${link}?t=${tableNo}`} label={`Code for table ${tableNo}`} /><div className="note" style={{ textAlign: 'center', overflowWrap: 'anywhere' }}>{link}?t={tableNo}</div></>}
         </>
       )}
     </form>
