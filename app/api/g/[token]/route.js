@@ -1,0 +1,216 @@
+import { db, store, json, fail, body, appUrl, clean, cleanPhone, cleanEmail, signMany, download } from '@/lib/server';
+import { entitlement, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, CAP, GALLERY_DAYS } from '@/lib/core';
+import { startCheckout, confirmCheckout } from '@/lib/pay';
+import { conciergeReply, aiOn } from '@/lib/ai';
+import { storyCopy } from '@/lib/photos';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+async function load(token) {
+  if (!token || token.length < 16) return null;
+  const { data: session } = await db().from('sessions').select('*').eq('token', token).maybeSingle();
+  if (!session) return null;
+  const [{ data: venue }, { data: photographer }] = await Promise.all([
+    db().from('venues').select('*').eq('id', session.venue_id).single(),
+    db().from('photographers').select('display_name').eq('id', session.photographer_id).single(),
+  ]);
+  return { session, venue, photographer: photographer || { display_name: 'Your photographer' } };
+}
+
+function gate(session) {
+  if (session.status === 'revoked') return 'revoked';
+  if (session.expires_at && new Date(session.expires_at) < new Date()) return 'expired';
+  return null;
+}
+
+export async function GET(req, { params }) {
+  const { token } = await params;
+  const ctx = await load(token);
+  if (!ctx) return json({ state: 'gone' }, 404);
+  const { session, venue, photographer } = ctx;
+  const closed = gate(session);
+  if (closed) return json({ state: closed, venue: { name: venue.name } });
+
+  await refundStale([session.id]);
+  const [{ data: photosRaw }, { data: purchases }, { data: messages }] = await Promise.all([
+    db().from('photos').select('*').eq('session_id', session.id).order('created_at', { ascending: true }),
+    db().from('purchases').select('*').eq('session_id', session.id),
+    db().from('messages').select('id, sender, body, created_at').eq('session_id', session.id).order('created_at', { ascending: true }).limit(200),
+  ]);
+  const ent = entitlement(venue, purchases || []);
+  const { list, topId } = ordered(photosRaw || []);
+  const owns = (p) => ent.hasAll || ent.unlocked.has(p.id);
+  const paths = [];
+  for (const p of list) paths.push(owns(p) ? p.display_path : p.preview_path, owns(p) ? p.original_path : null);
+  if (venue.logo_path) paths.push(venue.logo_path);
+  if (session.free_photo_path) paths.push(session.free_photo_path);
+  const urls = await signMany(paths);
+
+  let place = null;
+  if (session.line_status === 'queued') {
+    const line = await lineFor(venue.id);
+    const waiting = line.filter((r) => r.line_status === 'queued');
+    const i = waiting.findIndex((r) => r.id === session.id);
+    place = i < 0 ? null : i + 1;
+  }
+  const refunded = (purchases || []).some((p) => p.status === 'refunded');
+
+  return json({
+    state: 'ok',
+    session: {
+      code: session.code,
+      name: session.guest_name,
+      hasPhone: !!session.phone,
+      consented: !!session.consent_at,
+      line: session.line_status,
+      place,
+      expiresAt: session.expires_at,
+      freePhotoId: session.free_photo_id,
+      freeUrl: session.free_photo_path ? urls[session.free_photo_path] || null : null,
+      refunded,
+    },
+    venue: {
+      name: venue.name,
+      mode: venue.pricing_mode,
+      logoUrl: venue.logo_path ? urls[venue.logo_path] || null : null,
+      prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
+      freeStory: venue.free_story,
+    },
+    photographer: { name: photographer.display_name },
+    photos: list.map((p, i) => ({
+      id: p.id,
+      n: i + 1,
+      owned: owns(p),
+      top: p.id === topId,
+      url: urls[owns(p) ? p.display_path : p.preview_path] || null,
+      file: owns(p) ? urls[p.original_path] || null : null,
+      w: p.width,
+      h: p.height,
+    })),
+    comped: ent.comped,
+    hasAll: ent.hasAll,
+    credits: ent.credits,
+    messages: messages || [],
+    concierge: aiOn(),
+  });
+}
+
+export async function POST(req, { params }) {
+  const { token } = await params;
+  const ctx = await load(token);
+  if (!ctx) return fail('This link is no longer active.', 404);
+  const { session, venue, photographer } = ctx;
+  const b = await body(req);
+
+  if (b.action === 'delete') {
+    await removeSessionFiles(session.id);
+    await db().from('sessions').delete().eq('id', session.id);
+    return json({ ok: true });
+  }
+  const closed = gate(session);
+  if (closed) return fail('This gallery is closed.', 410);
+
+  if (b.action === 'consent') {
+    if (b.agree !== true) return fail('Tap yes to continue.');
+    const phone = cleanPhone(b.phone);
+    if (!phone && !session.phone) return fail('Add a phone number so your photos can find you.');
+    await db()
+      .from('sessions')
+      .update({
+        consent_at: session.consent_at || new Date().toISOString(),
+        status: session.status === 'pending' ? 'live' : session.status,
+        guest_name: clean(b.name, 60) || session.guest_name,
+        phone: phone || session.phone,
+        email: cleanEmail(b.email) || session.email,
+        expires_at: session.expires_at || new Date(Date.now() + GALLERY_DAYS * 86400000).toISOString(),
+      })
+      .eq('id', session.id);
+    return json({ ok: true });
+  }
+
+  if (!session.consent_at) return fail('Say yes first.', 403);
+
+  if (b.action === 'message') {
+    const text = clean(b.body, 500);
+    if (!text) return fail('Write something first.');
+    const { count } = await db()
+      .from('messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('session_id', session.id)
+      .eq('sender', 'guest')
+      .gt('created_at', new Date(Date.now() - 60000).toISOString());
+    if ((count || 0) >= 8) return fail('Slow down a moment, then try again.', 429);
+    await db().from('messages').insert({ session_id: session.id, sender: 'guest', body: text });
+    if (aiOn()) {
+      const [{ data: history }, { data: purchases }, { count: photoCount }] = await Promise.all([
+        db().from('messages').select('sender, body, created_at').eq('session_id', session.id).order('created_at', { ascending: true }).limit(40),
+        db().from('purchases').select('*').eq('session_id', session.id),
+        db().from('photos').select('id', { count: 'exact', head: true }).eq('session_id', session.id).eq('hidden', false),
+      ]);
+      // Stay quiet when the photographer is already in the conversation.
+      const live = (history || []).some((m) => m.sender === 'photographer' && Date.now() - new Date(m.created_at) < 180000);
+      if (!live) {
+        const reply = await conciergeReply({ venue, photographer, photoCount: photoCount || 0, ent: entitlement(venue, purchases || []), history: history || [] });
+        if (reply) await db().from('messages').insert({ session_id: session.id, sender: 'assistant', body: reply });
+      }
+    }
+    return json({ ok: true });
+  }
+
+  if (b.action === 'confirm') {
+    const ok = await confirmCheckout(String(b.checkoutId || ''));
+    return json({ ok });
+  }
+
+  const { data: photos } = await db().from('photos').select('*').eq('session_id', session.id).eq('hidden', false);
+  const { data: purchases } = await db().from('purchases').select('*').eq('session_id', session.id);
+  const ent = entitlement(venue, purchases || []);
+  const valid = new Set((photos || []).map((p) => p.id));
+  const picked = [...new Set(Array.isArray(b.photoIds) ? b.photoIds : [])].filter((id) => valid.has(id) && !ent.unlocked.has(id));
+
+  if (b.action === 'checkout') {
+    if (ent.hasAll) return fail('Everything is already yours.');
+    const pkg = b.package === 'all' || !picked.length ? 'all' : packageFor(picked.length);
+    const out = await startCheckout({
+      session,
+      venue,
+      pkg,
+      amount: priceOf(venue, pkg),
+      photoIds: pkg === 'all' ? [] : picked,
+      prepaid: false,
+      base: appUrl(req),
+    });
+    if (out.error) return fail(out.error, 502);
+    return json({ url: out.url });
+  }
+
+  if (b.action === 'redeem') {
+    if (!picked.length) return fail('Pick your photos first.');
+    if (picked.length > ent.credits) return fail(`Your package covers ${ent.credits} more.`);
+    let rest = [...picked];
+    for (const p of (purchases || []).filter((x) => x.status === 'paid' && CAP[x.package])) {
+      const room = CAP[p.package] - (p.photo_ids || []).length;
+      if (room <= 0 || !rest.length) continue;
+      const take = rest.splice(0, room);
+      await db().from('purchases').update({ photo_ids: [...(p.photo_ids || []), ...take] }).eq('id', p.id);
+    }
+    return json({ ok: true });
+  }
+
+  if (b.action === 'free') {
+    if (!venue.free_story) return fail('Not available here.');
+    if (session.free_photo_id) return json({ ok: true });
+    const photo = (photos || []).find((p) => p.id === b.photoId);
+    if (!photo) return fail('Pick a photo.');
+    const out = await storyCopy(await download(photo.display_path));
+    const path = `sessions/${session.id}/free/${photo.id}.jpg`;
+    const up = await store().upload(path, out, { contentType: 'image/jpeg', upsert: true });
+    if (up.error) return fail('Could not prepare that one. Try again.', 500);
+    await db().from('sessions').update({ free_photo_id: photo.id, free_photo_path: path }).eq('id', session.id).is('free_photo_id', null);
+    return json({ ok: true });
+  }
+
+  return fail('Unknown request.');
+}

@@ -1,0 +1,21 @@
+import { Bodoni_Moda, Archivo } from 'next/font/google';
+import './globals.css';
+
+const display = Bodoni_Moda({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--f-display', display: 'swap' });
+const sans = Archivo({ subsets: ['latin'], variable: '--f-sans', display: 'swap' });
+
+export const metadata = {
+  title: 'MUSE',
+  description: 'Your photos from tonight. Private, and yours. Powered by ATCHÉ.',
+  robots: { index: false, follow: false },
+  appleWebApp: { capable: true, title: 'MUSE', statusBarStyle: 'black-translucent' },
+};
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0A0A0A' };
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" className={`${display.variable} ${sans.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}

@@ -1,0 +1,373 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { call, money, first } from '@/lib/client';
+import { Powered, usePoll, Thread } from '@/components/ui';
+
+const KEEP_MS = 8 * 60 * 1000;
+
+export default function GuestPage() {
+  const { token } = useParams();
+  const api = `/api/g/${token}`;
+  const [data, setData] = useState(null);
+  const [view, setView] = useState('main');
+  const [picked, setPicked] = useState([]);
+  const [openId, setOpenId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [justPaid, setJustPaid] = useState(false);
+  const links = useRef(new Map());
+
+  const load = async () => {
+    let d;
+    try {
+      d = await call(api);
+    } catch (e) {
+      if (e.status === 404) setData({ state: 'gone' });
+      return;
+    }
+    // Keep the same image address for a while so pictures do not reload every few seconds.
+    for (const p of d.photos || []) {
+      const key = p.id + (p.owned ? ':o' : ':p');
+      const had = links.current.get(key);
+      if (had && Date.now() - had.at < KEEP_MS) {
+        p.url = had.url;
+        p.file = had.file;
+      } else if (p.url) {
+        links.current.set(key, { url: p.url, file: p.file, at: Date.now() });
+      }
+    }
+    setData(d);
+  };
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const paid = q.get('paid');
+    if (!paid) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    call(api, { action: 'confirm', checkoutId: paid })
+      .then((r) => {
+        if (r.ok) setJustPaid(true);
+        setPicked([]);
+        load();
+      })
+      .catch(() => {});
+  }, []);
+
+  usePoll(load, 5000, data?.state !== 'gone' && data?.state !== 'deleted');
+
+  const act = async (body, after) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await call(api, body);
+      if (r.url) {
+        window.location.href = r.url;
+        return;
+      }
+      await load();
+      after?.(r);
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+
+  if (!data) {
+    return (
+      <main className="screen">
+        <div className="row cap"><span>Muse</span></div>
+        <div className="grow" />
+        <div className="skel" style={{ height: 120 }} />
+      </main>
+    );
+  }
+  if (data.state !== 'ok') return <Closed state={data.state} venue={data.venue?.name} />;
+
+  const { session, venue, photographer, photos } = data;
+  const who = first(photographer.name) || 'your photographer';
+  const names = { photographer: photographer.name, assistant: 'Concierge · AI', guest: 'You' };
+
+  if (!session.consented) return <Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} />;
+
+  if (view === 'chat') {
+    return (
+      <Chat
+        back={() => setView('main')}
+        messages={data.messages}
+        names={names}
+        who={who}
+        concierge={data.concierge}
+        send={(text, done) => act({ action: 'message', body: text }, done)}
+        busy={busy}
+        err={err}
+      />
+    );
+  }
+  if (view === 'data') return <Data back={() => setView('main')} busy={busy} err={err} wipe={() => act({ action: 'delete' }, () => setData({ state: 'deleted' }))} />;
+
+  if (!photos.length) {
+    if (session.line === 'up') return <YourTurn session={session} who={who} />;
+    return <Waiting session={session} venue={venue} who={who} ask={() => setView('chat')} />;
+  }
+
+  const locked = photos.filter((p) => !p.owned);
+  const chosen = picked.filter((id) => locked.some((p) => p.id === id));
+  const toggle = (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const open = photos.find((p) => p.id === openId);
+  const allMine = !locked.length;
+  const n = chosen.length;
+  const pr = venue.prices;
+  const offer =
+    n === 0
+      ? { label: 'The whole night', price: pr.all, hint: 'Every photo of you tonight, including the ones still coming. Or pick the ones you want.' }
+      : n === 1
+        ? { label: 'One photo', price: pr.one, hint: `Pick up to three for ${money(pr.three)}.` }
+        : n <= 3
+          ? { label: n === 3 ? 'Any three' : 'Any three · one more to pick', price: pr.three, hint: n === 2 ? 'A third photo is already included in this price.' : `Everything from tonight is ${money(pr.all)}.` }
+          : { label: 'The whole night', price: pr.all, hint: 'More than three picks, so you get every photo, including ones that arrive later.' };
+
+  return (
+    <main className="screen" style={{ gap: 16 }}>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div>
+          <div className="cap dim">{venue.name} · No. {session.code}</div>
+          <h2 className="display" style={{ fontSize: 44, marginTop: 6 }}>{allMine ? <em>All yours.</em> : 'Tonight'}</h2>
+        </div>
+        <div style={{ display: 'flex', gap: 18, paddingBottom: 6 }}>
+          <button className="link cap gold" onClick={() => setView('chat')}><span className="blink" style={{ width: 5, height: 5 }} />Ask</button>
+          <button className="link cap dim" onClick={() => setView('data')}>Data</button>
+        </div>
+      </div>
+      <div className="hair" />
+      {justPaid && <div className="cap gold in">Paid. Your photos are unlocked.</div>}
+      {session.refunded && <div className="note">Your pre-payment was refunded.</div>}
+      {data.comped && <div className="cap gold">On the house · courtesy of {venue.name}</div>}
+
+      <div className="strip">
+        {photos.map((p) => {
+          const on = chosen.includes(p.id);
+          return (
+            <div className="card in" key={p.id}>
+              <button className="frame" onClick={() => setOpenId(p.id)} aria-label={`Open photo ${p.n}`}>
+                {p.url ? <img src={p.url} alt={`Photo ${p.n}`} loading="lazy" /> : <div className="skel" style={{ position: 'absolute', inset: 0 }} />}
+                <span className="cap tag">{p.n} / {photos.length}</span>
+                {p.top && <span className="cap tag2">Top pick</span>}
+              </button>
+              {p.owned ? (
+                <a className="pick on" href={p.file ? `${p.file}&download=muse-${session.code}-${p.n}.jpg` : '#'}><span>Save full quality</span><span>↓</span></a>
+              ) : (
+                <button className={'pick' + (on ? ' on' : '')} onClick={() => toggle(p.id)} aria-pressed={on}><span>{on ? 'Picked' : 'Pick this one'}</span><span>{on ? '✓' : '+'}</span></button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grow" />
+      {session.freeUrl && <a className="btn2" href={`${session.freeUrl}&download=muse-story.jpg`}>Save my free Story photo ↓</a>}
+      {err && <div className="err">{err}</div>}
+
+      {allMine ? (
+        <div className="col">
+          <div className="note">Tap any photo to save it at full quality. New photos from tonight will appear here too. Gallery closes in 7 days.</div>
+          <Powered />
+        </div>
+      ) : data.credits > 0 ? (
+        <div className="col">
+          <div className="row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}>
+            <span className="cap soft">Your package · {data.credits} to pick</span>
+            <span className="num gold">{n}/{data.credits}</span>
+          </div>
+          <button className="btn" disabled={busy || !n || n > data.credits} onClick={() => act({ action: 'redeem', photoIds: chosen }, () => setPicked([]))}>
+            {n > data.credits ? `Pick ${data.credits} at most` : n ? `Unlock ${n === 1 ? 'this one' : 'these ' + n}` : 'Pick your photos'}
+          </button>
+        </div>
+      ) : (
+        <div className="col">
+          <div className="row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}>
+            <span className="cap soft">{offer.label}</span>
+            <span className="num gold">{money(offer.price)}</span>
+          </div>
+          <div className="note">{offer.hint}</div>
+          <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: chosen, package: n === 0 || n > 3 ? 'all' : undefined })}>
+            {busy ? 'Opening checkout' : 'Pay · Apple Pay or card'}
+          </button>
+        </div>
+      )}
+
+      {open && (
+        <div className="viewer" role="dialog" aria-label={`Photo ${open.n}`}>
+          <img src={open.url} alt={`Photo ${open.n}`} />
+          <div className="top row cap">
+            <button className="link cap" onClick={() => setOpenId(null)}>← Back</button>
+            <span>{open.owned ? 'Yours' : 'Preview'}</span>
+          </div>
+          <div className="bottom">
+            <div className="col">
+              <div className="row"><span className="num">No. {open.n}</span><span className="cap soft">{open.owned ? 'Full quality' : 'Clean and full quality once unlocked'}</span></div>
+              {open.owned ? (
+                <a className="btn" href={open.file ? `${open.file}&download=muse-${session.code}-${open.n}.jpg` : '#'}>Save full quality ↓</a>
+              ) : (
+                <button className="btn" onClick={() => { toggle(open.id); setOpenId(null); }}>{chosen.includes(open.id) ? 'Remove from my picks' : 'Pick this one'}</button>
+              )}
+              {!open.owned && venue.freeStory && !session.freePhotoId && (
+                <button className="btn2" disabled={busy} onClick={() => act({ action: 'free', photoId: open.id }, () => setOpenId(null))}>{busy ? 'Preparing' : 'Take this one free · Story size'}</button>
+              )}
+              <button className="btn2" onClick={() => { setOpenId(null); setView('chat'); }}>Ask {who} about this one</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Consent({ session, venue, who, busy, err, act }) {
+  const [name, setName] = useState(session.name || '');
+  const [phone, setPhone] = useState('');
+  return (
+    <main className="screen" style={{ justifyContent: 'flex-end' }}>
+      <div className="hero" aria-hidden="true" />
+      <div className="heroshade" aria-hidden="true" />
+      <div className="row cap" style={{ position: 'absolute', top: 52, left: 28, right: 28 }}><span>{venue.name}</span><span>Muse</span></div>
+      <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); act({ action: 'consent', agree: true, name, phone }); }}>
+        <div className="rule" />
+        <h1 className="display in">Caught<br /><em>tonight.</em></h1>
+        <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>
+          {who} is shooting for {venue.name}. Say yes and your photos arrive here in minutes. Private, and yours.
+        </p>
+        <div className="col in3">
+          <div className="field"><label className="cap" htmlFor="name">Name</label><input id="name" autoComplete="given-name" placeholder="First name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          {!session.hasPhone && (
+            <div className="field"><label className="cap" htmlFor="phone">Phone</label><input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="202 555 0100" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          )}
+          {err && <div className="err">{err}</div>}
+          <button className="btn" disabled={busy}>Yes — photograph me</button>
+          <div className="note" style={{ textAlign: 'center' }}>Used only for your gallery · delete anytime</div>
+          <Powered />
+        </div>
+      </form>
+    </main>
+  );
+}
+
+function Waiting({ session, venue, who, ask }) {
+  const queued = session.line === 'queued';
+  return (
+    <main className="screen">
+      <div className="row cap"><span><span className="blink" />Live</span><span>No. {session.code}</span></div>
+      <div className="grow" />
+      {queued && session.place ? (
+        <>
+          <div className="ringwrap"><div className="ring" /><span className="num" style={{ fontSize: 64 }}>{session.place}</span></div>
+          <h1 className="display in" style={{ fontSize: 46 }}>{session.place === 1 ? <>You are<br /><em>next.</em></> : <>You are<br /><em>in line.</em></>}</h1>
+          <p className="soft in2" style={{ margin: 0 }}>Stay close. This page changes the moment {who} is ready for you. Paid guests go first.</p>
+        </>
+      ) : (
+        <>
+          <h1 className="display in" style={{ fontSize: 52 }}>Your photos<br /><em>are coming.</em></h1>
+          <p className="soft in2" style={{ margin: 0 }}>Go dance. This page updates the moment they land.</p>
+        </>
+      )}
+      <div className="hair" />
+      {!queued && <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skel" />)}</div>}
+      {session.refunded && <div className="note">No photos reached you in time, so your payment was refunded in full.</div>}
+      <div className="grow" />
+      <button className="btn2" onClick={ask}>Ask {who} something</button>
+      <div className="row"><span className="cap dim">{venue.name}</span><Powered /></div>
+    </main>
+  );
+}
+
+function YourTurn({ session, who }) {
+  return (
+    <main className="screen cream">
+      <div className="row cap"><span>Muse</span><span>Now</span></div>
+      <div className="grow" />
+      <div className="rule" style={{ background: '#9a7b2f' }} />
+      <h1 className="display in" style={{ fontSize: 72 }}>You&rsquo;re<br /><em>up.</em></h1>
+      <p className="in2" style={{ margin: 0, color: '#4a453d' }}>Find {who} and show this screen.</p>
+      <div className="hair" />
+      <div className="row"><span className="cap">Your number</span><span className="num" style={{ fontSize: 72 }}>{session.code}</span></div>
+      <div className="grow" />
+      <Powered dark />
+    </main>
+  );
+}
+
+function Chat({ back, messages, names, who, concierge, send, busy, err }) {
+  const [text, setText] = useState('');
+  const go = (e) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t || busy) return;
+    send(t, () => setText(''));
+  };
+  return (
+    <main className="screen" style={{ height: '100dvh', gap: 16 }}>
+      <div className="row">
+        <button className="link cap" onClick={back}>← Back</button>
+        <span className="cap gold"><span className="blink" style={{ width: 5, height: 5 }} />{who} · in the room</span>
+      </div>
+      <div className="hair" />
+      {!messages.length && (
+        <div className="note">
+          Ask for another shot, a different angle, or anything about your photos.
+          {concierge ? ` Quick questions get an instant answer from the MUSE concierge, an AI assistant. ${who} sees everything and replies when off the floor.` : ''}
+        </div>
+      )}
+      <Thread messages={messages} me="guest" names={names} />
+      {err && <div className="err">{err}</div>}
+      <form className="field" onSubmit={go}>
+        <input aria-label="Message" placeholder={`Write to ${who}`} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} style={{ fontSize: 20 }} />
+        <button className="link cap gold" style={{ paddingBottom: 6 }} disabled={busy}>{busy ? '···' : 'Send'}</button>
+      </form>
+    </main>
+  );
+}
+
+function Data({ back, wipe, busy, err }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <main className="screen">
+      <div className="row"><button className="link cap" onClick={back}>← Back</button><span className="cap dim">Your data</span></div>
+      <div className="hair" />
+      <h2 className="display in">Yours to<br /><em>keep or erase.</em></h2>
+      <p className="soft" style={{ margin: 0 }}>
+        MUSE holds your first name, phone number and the photos taken of you tonight. They are used only to deliver this gallery. Nothing is sold, shared or used for face recognition. Everything is deleted automatically after 7 days.
+      </p>
+      <div className="grow" />
+      {err && <div className="err">{err}</div>}
+      {sure ? (
+        <>
+          <div className="note">This removes every photo and your details for good, including photos you have paid for. Save those first.</div>
+          <button className="btn" disabled={busy} onClick={wipe}>{busy ? 'Deleting' : 'Yes, delete everything'}</button>
+          <button className="btn2" onClick={() => setSure(false)}>Keep my gallery</button>
+        </>
+      ) : (
+        <button className="btn2" onClick={() => setSure(true)}>Delete my photos and data</button>
+      )}
+    </main>
+  );
+}
+
+function Closed({ state, venue }) {
+  const copy = {
+    gone: ['Nothing', 'here.', 'This link is not active. Scan the code again or ask your photographer for a new one.'],
+    deleted: ['All', 'erased.', 'Your photos and details have been deleted.'],
+    revoked: ['Gallery', 'closed.', 'Access to this gallery was switched off. Ask your photographer if you think that is a mistake.'],
+    expired: ['Gallery', 'closed.', `Galleries stay up for 7 days. This one${venue ? ' from ' + venue : ''} has ended and its photos were deleted.`],
+  }[state] || ['Nothing', 'here.', ''];
+  return (
+    <main className="screen">
+      <div className="row cap"><span>Muse</span></div>
+      <div className="grow" />
+      <div className="rule" />
+      <h1 className="display in">{copy[0]}<br /><em>{copy[1]}</em></h1>
+      <p className="soft" style={{ margin: 0 }}>{copy[2]}</p>
+      <div className="grow" />
+      <Powered />
+    </main>
+  );
+}
