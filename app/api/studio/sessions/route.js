@@ -1,9 +1,10 @@
 import { db, json, fail, body, clean, cleanPhone, cleanEmail, newToken, newCode, requirePhotographer } from '@/lib/server';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(req) {
+async function post_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const b = await body(req);
@@ -27,3 +28,5 @@ export async function POST(req) {
   if (ins.error) return fail('Could not create the session.', 500);
   return json({ id: ins.data.id, token: ins.data.token });
 }
+
+export const POST = guard('studio/sessions POST', post_);

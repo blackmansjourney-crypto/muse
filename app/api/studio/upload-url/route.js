@@ -1,10 +1,11 @@
 import { db, store, json, fail, body, sha, requirePhotographer } from '@/lib/server';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // Hands the studio a one-time link to upload a file straight into private storage.
-export async function POST(req) {
+async function post_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const b = await body(req);
@@ -12,6 +13,9 @@ export async function POST(req) {
   let path;
   if (b.kind === 'logo') {
     path = `logos/${me.id}/${Date.now()}.${ext}`;
+  } else if (b.kind === 'hero') {
+    if (ext === 'svg') return fail('The hero image must be a photo.');
+    path = `heroes/${me.id}/${Date.now()}.${ext}`;
   } else {
     if (ext === 'svg') return fail('Photos must be JPEG or PNG.');
     const { data: s } = await db().from('sessions').select('id').eq('id', b.sessionId).eq('photographer_id', me.id).maybeSingle();
@@ -26,3 +30,5 @@ export async function POST(req) {
   if (e || !data?.token) return json({ path, skipUpload: true });
   return json({ path, token: data.token });
 }
+
+export const POST = guard('studio/upload-url POST', post_);

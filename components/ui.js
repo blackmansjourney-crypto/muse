@@ -10,7 +10,7 @@ export function Powered({ dark }) {
   );
 }
 
-export function QR({ value, label }) {
+export function QR({ value, label, tight }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let on = true;
@@ -22,7 +22,7 @@ export function QR({ value, label }) {
     };
   }, [value]);
   return (
-    <div className="qr">
+    <div className="qr" style={tight ? { padding: 8, width: '100%' } : undefined}>
       {src ? <img src={src} alt={label || 'QR code'} /> : <div style={{ aspectRatio: '1' }} />}
     </div>
   );
@@ -90,4 +90,13 @@ export function Return({ className = 'btn2' }) {
   }, []);
   if (!token) return null;
   return <a className={className} href={'/g/' + token}>Back to my photos</a>;
+}
+
+export function Legal({ dark }) {
+  const style = { color: dark ? '#4a453d' : 'var(--grey)', textDecoration: 'underline' };
+  return (
+    <div className="note" style={{ textAlign: 'center', fontSize: 11 }}>
+      <a href="/terms" style={style}>Terms</a> · <a href="/privacy" style={style}>Privacy</a> · <a href="/takedown" style={style}>Remove a photo</a>
+    </div>
+  );
 }

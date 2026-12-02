@@ -134,3 +134,19 @@ h2.display { margin: 0; font-size: 34px; line-height: 1; }
 .sheet { position: fixed; inset: 0; z-index: 30; background: var(--ink); color: var(--cream); overflow-y: auto; }
 .step { display: flex; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .step .n { font-family: var(--f-display), serif; font-size: 34px; line-height: 1; color: var(--gold); min-width: 26px; }
+
+.check { display: flex; gap: 12px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--soft); cursor: pointer; }
+.check input { appearance: none; width: 22px; height: 22px; border: 1px solid var(--grey); background: none; flex-shrink: 0; margin: 0; display: grid; place-items: center; }
+.check input:checked { border-color: var(--gold); background: var(--gold); }
+.check input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(-45deg) translateY(-1px); }
+.check input:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+.prose { max-width: 640px; }
+.prose h3 { font-family: var(--f-display), serif; font-weight: 400; font-size: 24px; margin: 26px 0 6px; }
+.prose p, .prose li { color: var(--soft); font-size: 14px; line-height: 1.7; margin: 0 0 10px; }
+.prose ul { padding-left: 18px; margin: 0 0 10px; }
+textarea.area { width: 100%; min-height: 120px; background: none; border: 1px solid var(--rule); padding: 12px; font-size: 15px; line-height: 1.5; outline: none; resize: vertical; }
+textarea.area:focus { border-color: var(--gold); }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: right; font-weight: 500; padding: 0 0 8px; }
+.tbl th:first-child, .tbl td:first-child { text-align: left; }
+.tbl td { text-align: right; padding: 10px 0; border-top: 1px solid var(--rule); font-family: var(--f-display), serif; font-size: 18px; }

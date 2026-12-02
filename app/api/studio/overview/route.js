@@ -1,17 +1,25 @@
-import { db, json, body, clean, requirePhotographer, signMany } from '@/lib/server';
+import { db, json, body, clean, newToken, requirePhotographer, signMany } from '@/lib/server';
+import { smsOn } from '@/lib/sms';
 import { refundStale } from '@/lib/core';
 import { aiOn } from '@/lib/ai';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(req) {
+async function get_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const [{ data: venues }, { data: sessions }] = await Promise.all([
     db().from('venues').select('*').eq('photographer_id', me.id).order('created_at', { ascending: true }),
     db().from('sessions').select('*').eq('photographer_id', me.id).order('created_at', { ascending: false }).limit(150),
   ]);
+  for (const v of venues || []) {
+    if (!v.owner_key) {
+      v.owner_key = newToken();
+      await db().from('venues').update({ owner_key: v.owner_key }).eq('id', v.id);
+    }
+  }
   const ids = (sessions || []).map((s) => s.id);
   let photos = [], purchases = [], messages = [];
   if (ids.length) {
@@ -50,7 +58,7 @@ export async function GET(req) {
   const tonight = rows.filter((r) => r.tonight);
   const urls = await signMany((venues || []).map((v) => v.logo_path));
   return json({
-    me: { name: me.display_name, email: me.email },
+    me: { name: me.display_name, email: me.email, admin: !!me.admin },
     stats: {
       open: tonight.filter((r) => r.status !== 'closed' && r.status !== 'revoked' && !r.photos).length,
       delivered: tonight.filter((r) => r.photos).length,
@@ -60,11 +68,11 @@ export async function GET(req) {
     },
     sessions: rows,
     venues: (venues || []).map((v) => ({ ...v, logoUrl: v.logo_path ? urls[v.logo_path] || null : null })),
-    ready: { payments: !!process.env.STRIPE_SECRET_KEY, email: !!process.env.RESEND_API_KEY, concierge: aiOn() },
+    ready: { payments: !!process.env.STRIPE_SECRET_KEY, email: !!process.env.RESEND_API_KEY, concierge: aiOn(), texts: smsOn() },
   });
 }
 
-export async function POST(req) {
+async function post_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const b = await body(req);
@@ -72,3 +80,6 @@ export async function POST(req) {
   if (name) await db().from('photographers').update({ display_name: name }).eq('id', me.id);
   return json({ ok: true });
 }
+
+export const GET = guard('studio/overview GET', get_);
+export const POST = guard('studio/overview POST', post_);

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
-import { Powered, usePoll, Thread } from '@/components/ui';
+import { Powered, usePoll, Thread, QR, Legal } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
 
 const KEEP_MS = 8 * 60 * 1000;
@@ -162,7 +162,7 @@ export default function GuestPage() {
     <Shell now={now} who={who} canAsk={session.consented} ask={() => setView('chat')}>{node}</Shell>
   );
 
-  if (!session.consented) return wrap(<Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} />);
+  if (!session.consented) return wrap(<Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} texts={data.texts} />);
 
   if (view === 'chat') {
     return wrap(
@@ -281,7 +281,13 @@ export default function GuestPage() {
             <div className="col">
               <div className="row"><span className="num">No. {open.n}</span><span className="cap soft">{open.owned ? 'Full quality' : 'Clean and full quality once unlocked'}</span></div>
               {open.owned ? (
-                <a className="btn" href={open.file ? `${open.file}&download=muse-${session.code}-${open.n}.jpg` : '#'}>Save full quality ↓</a>
+                <>
+                  <a className="btn" href={open.file ? `${open.file}&download=muse-${session.code}-${open.n}.jpg` : '#'}>Save full quality ↓</a>
+                  <Story photo={open} venue={venue} code={session.code} />
+                  {venue.priceRetouch > 0 && !open.retouch && <button className="btn2" disabled={busy} onClick={() => act({ action: 'retouch', photoId: open.id })}>Retouched edit · {money(venue.priceRetouch)}</button>}
+                  {open.retouch === 'requested' && <div className="note">Retouch paid. The new version will replace this photo here.</div>}
+                  {open.retouch === 'done' && <div className="cap gold">Retouched edit</div>}
+                </>
               ) : (
                 <button className="btn" onClick={() => { toggle(open.id); setOpenId(null); }}>{chosen.includes(open.id) ? 'Remove from my picks' : 'Pick this one'}</button>
               )}
@@ -353,15 +359,16 @@ function Shell({ now, who, canAsk, ask, children }) {
   );
 }
 
-function Consent({ session, venue, who, busy, err, act }) {
+function Consent({ session, venue, who, busy, err, act, texts }) {
   const [name, setName] = useState(session.name || '');
   const [phone, setPhone] = useState('');
+  const [age, setAge] = useState(false);
   return (
     <main className="screen" style={{ justifyContent: 'flex-end' }}>
-      <div className="hero" aria-hidden="true" />
+      <div className="hero" aria-hidden="true" style={venue.heroUrl ? { backgroundImage: `url(${venue.heroUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
       <div className="heroshade" aria-hidden="true" />
       <div className="row cap" style={{ position: 'absolute', top: 52, left: 28, right: 28 }}><span>{venue.name}</span><span>Muse</span></div>
-      <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); try { if (phone) localStorage.setItem('muse:phone', phone); } catch {} act({ action: 'consent', agree: true, name, phone }); }}>
+      <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); try { if (phone) localStorage.setItem('muse:phone', phone); } catch {} act({ action: 'consent', agree: true, age, name, phone }); }}>
         <div className="rule" />
         <h1 className="display in">Caught<br /><em>tonight.</em></h1>
         <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>
@@ -372,9 +379,11 @@ function Consent({ session, venue, who, busy, err, act }) {
           {!session.hasPhone && (
             <div className="field"><label className="cap" htmlFor="phone">Phone</label><input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="202 555 0100" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
           )}
+          <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight.</span></label>
           {err && <div className="err">{err}</div>}
-          <button className="btn" disabled={busy}>Yes — photograph me</button>
-          <div className="note" style={{ textAlign: 'center' }}>Used only for your gallery · delete anytime</div>
+          <button className="btn" disabled={busy || !age}>Yes — photograph me</button>
+          <div className="note" style={{ textAlign: 'center' }}>Used only for your gallery · delete anytime{texts ? ' · you will get a text when your photos land, reply STOP to end' : ''}</div>
+          <Legal />
           <Powered />
         </div>
       </form>
@@ -404,10 +413,100 @@ function Waiting({ session, venue, who, ask, act, busy, err }) {
       <div className="hair" />
       {!queued && <div className="grid3">{[0, 1, 2].map((i) => <div key={i} className="skel" />)}</div>}
       {session.refunded && <div className="note">No photos reached you in time, so your payment was refunded in full.</div>}
+      <Slate who={who} />
       <div className="grow" />
       <button className="btn2" onClick={ask}>Ask {who} something</button>
       <div className="row"><span className="cap dim">{venue.name}</span><Powered /></div>
     </main>
+  );
+}
+
+// The guest's own code. The photographer shoots it first, and every photo after it files to this guest.
+function Slate({ who, bare }) {
+  const [link, setLink] = useState('');
+  useEffect(() => setLink(window.location.origin + window.location.pathname), []);
+  if (!link) return null;
+  return (
+    <div style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left' }}>
+      <div style={{ width: bare ? 132 : 96, flexShrink: 0 }}><QR value={link} label="Your code" tight /></div>
+      {!bare && <div className="note">Your code. {who} shoots this first, so every photo after it lands with you.</div>}
+    </div>
+  );
+}
+
+// Story export, made on the phone: the photo on a 9:16 canvas with the venue name and a quiet MUSE mark.
+function Story({ photo, venue, code }) {
+  const [state, setState] = useState('idle');
+  const [file, setFile] = useState(null);
+  const make = async () => {
+    setState('making');
+    try {
+      const img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.crossOrigin = 'anonymous';
+        i.onload = () => res(i);
+        i.onerror = rej;
+        i.src = photo.url + '&story=1';
+      });
+      const W = 1080, H = 1920;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const x = c.getContext('2d');
+      x.fillStyle = '#0A0A0A';
+      x.fillRect(0, 0, W, H);
+      const t = document.createElement('canvas');
+      t.width = 27;
+      t.height = 48;
+      const cover = Math.max(27 / img.width, 48 / img.height);
+      t.getContext('2d').drawImage(img, (27 - img.width * cover) / 2, (48 - img.height * cover) / 2, img.width * cover, img.height * cover);
+      x.globalAlpha = 0.5;
+      x.drawImage(t, 0, 0, W, H);
+      x.globalAlpha = 1;
+      x.fillStyle = 'rgba(10,10,10,.4)';
+      x.fillRect(0, 0, W, H);
+      const bw = 936, bh = 1400;
+      const s = Math.min(bw / img.width, bh / img.height);
+      x.drawImage(img, (W - img.width * s) / 2, 190 + (bh - img.height * s) / 2, img.width * s, img.height * s);
+      const css = getComputedStyle(document.documentElement);
+      const display = css.getPropertyValue('--f-display').trim() || 'serif';
+      const sans = css.getPropertyValue('--f-sans').trim() || 'sans-serif';
+      x.fillStyle = '#C9A961';
+      x.fillRect(72, 1672, 96, 2);
+      x.fillStyle = '#F2EEE6';
+      x.font = `400 68px ${display}, serif`;
+      x.fillText(venue.name, 72, 1762, 936);
+      x.font = `500 24px ${sans}, sans-serif`;
+      if ('letterSpacing' in x) x.letterSpacing = '6px';
+      x.fillStyle = '#B5AFA4';
+      x.fillText('MUSE  ·  POWERED BY ATCHÉ', 72, 1816);
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+      setFile(new File([blob], `muse-story-${code}-${photo.n}.jpg`, { type: 'image/jpeg' }));
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+  };
+  const share = async () => {
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+  };
+  if (state === 'ready') return <button className="btn2" onClick={share}>Share to my Story ↑</button>;
+  return (
+    <>
+      <button className="btn2" disabled={state === 'making'} onClick={make}>{state === 'making' ? 'Making your Story' : 'Make a Story version'}</button>
+      {state === 'failed' && <div className="err">Could not build that one. Save the photo and post it directly.</div>}
+    </>
   );
 }
 
@@ -462,6 +561,7 @@ function YourTurn({ session, venue, who }) {
       <div className="display" style={{ fontSize: 'min(46vw, 220px)', lineHeight: 0.9 }}>{session.code}</div>
       <h1 className="display in" style={{ fontSize: 56 }}>You&rsquo;re <em>up.</em></h1>
       <p className="in2" style={{ margin: 0, maxWidth: 300 }}>Find {who}{venue.homeBase ? ` ${venue.homeBase}` : ''} and hold your screen up high.</p>
+      <Slate who={who} bare />
       <div className="grow" />
       <div className="cap" style={{ fontSize: 9.5, opacity: 0.7 }}>powered by ATCHÉ</div>
     </main>

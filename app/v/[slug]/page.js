@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
-import { Powered, Return } from '@/components/ui';
+import { Powered, Return, Legal } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
 
 export default function VenueMenu() {
@@ -18,6 +18,7 @@ export default function VenueMenu() {
   const [spot, setSpot] = useState('');
   const [look, setLook] = useState('');
   const [table, setTable] = useState('');
+  const [age, setAge] = useState(false);
 
   useEffect(() => {
     call(`/api/v/${slug}`).then(setData).catch(() => setData({ state: 'gone' }));
@@ -65,7 +66,7 @@ export default function VenueMenu() {
     setBusy(true);
     setErr('');
     try {
-      const r = await call(`/api/v/${slug}`, { agree: true, name, phone, spot, look, package: paying ? pkg : null });
+      const r = await call(`/api/v/${slug}`, { agree: true, age, name, phone, spot, look, package: paying ? pkg : null });
       try {
         localStorage.setItem('muse:phone', phone);
         localStorage.setItem('muse:' + slug, JSON.stringify({ token: r.token, at: Date.now() }));
@@ -80,7 +81,7 @@ export default function VenueMenu() {
 
   return (
     <main className="screen">
-      <div className="hero" aria-hidden="true" style={{ opacity: 0.55 }} />
+      <div className="hero" aria-hidden="true" style={venue.heroUrl ? { opacity: 0.45, backgroundImage: `url(${venue.heroUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { opacity: 0.55 }} />
       <div className="row cap over"><span>{venue.name}</span><span>Muse</span></div>
       <form className="col over" style={{ gap: 18, flexGrow: 1 }} onSubmit={join}>
         <div className="grow" />
@@ -109,12 +110,14 @@ export default function VenueMenu() {
           ))}
         </div>
         <div className="field"><label className="cap" htmlFor="look">Wearing</label><input id="look" placeholder="optional · red dress" value={look} maxLength={80} onChange={(e) => setLook(e.target.value)} style={{ fontSize: 18 }} /></div>
+        <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight.</span></label>
         {err && <div className="err">{err}</div>}
-        <button className="btn" disabled={busy}>{busy ? 'One moment' : paying ? `Pay ${money(venue.prices[pkg])} · get in line` : 'Yes — put me in line'}</button>
+        <button className="btn" disabled={busy || !age}>{busy ? 'One moment' : paying ? `Pay ${money(venue.prices[pkg])} · get in line` : 'Yes — put me in line'}</button>
         <div className="note" style={{ textAlign: 'center' }}>
-          By joining you agree to be photographed tonight.{paying ? ' No photos within 90 minutes means an automatic full refund.' : ''}
+          {paying ? 'No photos within 90 minutes means an automatic full refund.' : 'Paid guests go first.'}
           {data.waiting ? ` ${data.waiting} waiting now.` : ''}
         </div>
+        <Legal />
         <Powered />
       </form>
     </main>

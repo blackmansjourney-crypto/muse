@@ -1,6 +1,8 @@
 import { db, json, fail, body, appUrl, clean, cleanPhone, newToken, newCode, signMany } from '@/lib/server';
 import { priceOf, lineFor, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout } from '@/lib/pay';
+import { CONSENT_VERSION } from '@/lib/rules';
+import { guard, logEvent } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,14 +12,14 @@ async function venueBy(slug) {
   return data;
 }
 
-export async function GET(req, { params }) {
+async function get_(req, { params }) {
   const { slug } = await params;
   const venue = await venueBy(slug);
   if (!venue) return json({ state: 'gone' }, 404);
   const [{ data: photographer }, line, urls] = await Promise.all([
     db().from('photographers').select('display_name').eq('id', venue.photographer_id).single(),
     lineFor(venue.id),
-    signMany([venue.logo_path]),
+    signMany([venue.logo_path, venue.hero_path]),
   ]);
   return json({
     state: 'ok',
@@ -28,18 +30,21 @@ export async function GET(req, { params }) {
       prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
       freeList: venue.free_list,
       homeBase: venue.home_base || null,
+      heroUrl: venue.hero_path ? urls[venue.hero_path] || null : null,
+      minAge: venue.min_age || 21,
     },
     photographer: { name: photographer?.display_name || 'Your photographer' },
     waiting: line.filter((r) => r.line_status === 'queued').length,
   });
 }
 
-export async function POST(req, { params }) {
+async function post_(req, { params }) {
   const { slug } = await params;
   const venue = await venueBy(slug);
   if (!venue) return fail('This venue is not set up.', 404);
   const b = await body(req);
   if (b.agree !== true) return fail('Tap yes to continue.');
+  if (b.age !== true) return fail(`Confirm you are ${venue.min_age || 21} or older.`);
   const phone = cleanPhone(b.phone);
   if (!phone) return fail('Add a phone number so your photos can find you.');
   const comped = venue.pricing_mode !== 'guest_pays';
@@ -73,6 +78,8 @@ export async function POST(req, { params }) {
       source: 'menu',
       status: 'live',
       consent_at: now,
+      consent_version: CONSENT_VERSION,
+      age_ok: true,
       expires_at: new Date(Date.now() + GALLERY_DAYS * 86400000).toISOString(),
       line_status: paying ? null : 'queued',
       line_joined_at: paying ? null : now,
@@ -81,6 +88,7 @@ export async function POST(req, { params }) {
     .single();
   if (ins.error) return fail('Could not add you. Try again.', 500);
   const session = ins.data;
+  await logEvent('consent', { photographerId: venue.photographer_id, sessionId: session.id, version: CONSENT_VERSION, source: 'menu' });
   if (!paying) return json({ token: session.token });
   const out = await startCheckout({ session, venue, pkg, amount: priceOf(venue, pkg), photoIds: [], prepaid: true, base: appUrl(req) });
   if (out.error) {
@@ -89,3 +97,6 @@ export async function POST(req, { params }) {
   }
   return json({ token: session.token, url: out.url });
 }
+
+export const GET = guard('v/slug GET', get_);
+export const POST = guard('v/slug POST', post_);

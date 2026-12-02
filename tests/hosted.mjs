@@ -155,13 +155,15 @@ try {
     const g = await guest(A.token);
     assert.equal(g.data.session.consented, false);
     assert.equal((await guest(A.token, { action: 'message', body: 'hi' })).status, 403);
-    assert.equal((await guest(A.token, { action: 'consent', agree: false, phone: '2025550101' })).status, 400);
-    assert.equal((await guest(A.token, { action: 'consent', agree: true })).status, 400, 'consent without a phone number should be refused');
+    assert.equal((await guest(A.token, { action: 'consent', agree: false, age: true, phone: '2025550101' })).status, 400);
+    assert.equal((await guest(A.token, { action: 'consent', agree: true, phone: '2025550101' })).status, 400, 'consent without the age confirmation should be refused');
+    assert.equal((await guest(A.token, { action: 'consent', agree: true, age: true })).status, 400, 'consent without a phone number should be refused');
+    assert.equal((await guest(A.token)).data.session.consented, false);
   });
 
   await step('Guest A and Guest B say yes', async () => {
-    assert.equal((await guest(A.token, { action: 'consent', agree: true, name: 'Test A ' + run, phone: '2025550101' })).status, 200);
-    assert.equal((await guest(B.token, { action: 'consent', agree: true, name: 'Test B ' + run, phone: '2025550102' })).status, 200);
+    assert.equal((await guest(A.token, { action: 'consent', agree: true, age: true, name: 'Test A ' + run, phone: '2025550101' })).status, 200);
+    assert.equal((await guest(B.token, { action: 'consent', agree: true, age: true, name: 'Test B ' + run, phone: '2025550102' })).status, 200);
     assert.equal((await guest(A.token)).data.session.consented, true);
   });
 
@@ -295,8 +297,9 @@ try {
     const menu = await http('/api/v/' + SLUG);
     assert.equal(menu.status, 200);
     assert.deepEqual(menu.data.venue.prices, { one: 800, three: 1800, all: 3500 });
-    assert.equal((await http('/api/v/' + SLUG, { body: { agree: true, name: 'x' } })).status, 400, 'joined without a phone number');
-    const j = await http('/api/v/' + SLUG, { body: { agree: true, name: 'Test Line ' + run, phone: '20255501' + String(Date.now() % 100).padStart(2, '0'), spot: 'Bar', look: 'selftest', package: null } });
+    assert.equal((await http('/api/v/' + SLUG, { body: { agree: true, age: true, name: 'x' } })).status, 400, 'joined without a phone number');
+    assert.equal((await http('/api/v/' + SLUG, { body: { agree: true, name: 'x', phone: '2025550199' } })).status, 400, 'joined without the age confirmation');
+    const j = await http('/api/v/' + SLUG, { body: { agree: true, age: true, name: 'Test Line ' + run, phone: '20255501' + String(Date.now() % 100).padStart(2, '0'), spot: 'Bar', look: 'selftest', package: null } });
     assert.equal(j.status, 200, JSON.stringify(j.data));
     assert.ok(!j.data.url, 'free list should not open checkout');
     L = j.data.token;
@@ -316,6 +319,58 @@ try {
     assert.equal((await guest(L)).data.session.line, 'up');
     await studio('/api/studio/sessions/' + row.id, { action: 'line_done' });
     assert.ok(!(await studio('/api/studio/line?venueId=' + venueId)).data.line.some((r) => r.id === row.id));
+  });
+
+  await step('the consent record is kept: when, and which wording', async () => {
+    const { data } = await admin.from('sessions').select('consent_at, consent_version, age_ok').eq('id', A.id).single();
+    assert.ok(data.consent_at);
+    assert.match(data.consent_version || '', /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(data.age_ok, true);
+  });
+
+  await step('auto-sort only recognises this photographer\'s own guest codes', async () => {
+    const r = await studio('/api/studio/resolve', { tokens: [A.token, 'someone-elses-token-000000', L] });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.sessions[A.token].id, A.id);
+    assert.equal(r.data.sessions['someone-elses-token-000000'], undefined);
+    assert.equal((await http('/api/studio/resolve', { body: { tokens: [A.token] } })).status, 401);
+  });
+
+  await step('the venue owner page shows numbers and no guest details', async () => {
+    const o = await studio('/api/studio/overview');
+    const key = o.data.venues.find((v) => v.id === venueId).owner_key;
+    assert.ok(key && key.length >= 20);
+    const page = await http('/api/o/' + key);
+    assert.equal(page.status, 200);
+    assert.ok(page.data.total.guests >= 2);
+    const text = JSON.stringify(page.data);
+    for (const secret of ['Test A', 'Test B', '2025550101', A.token, B.token, A.id]) assert.ok(!text.includes(secret), 'owner page leaks ' + secret);
+    assert.equal((await http('/api/o/not-a-real-owner-key-0000')).status, 404);
+  });
+
+  await step('a takedown request is accepted and needs a way to reply', async () => {
+    assert.equal((await http('/api/takedown', { body: { detail: 'selftest' } })).status, 400);
+    const r = await http('/api/takedown', { body: { name: 'Selftest ' + run, contact: 'selftest@example.com', venue: 'MUSE Self-Test', detail: 'Automated check, please ignore. ' + run } });
+    assert.equal(r.status, 200);
+    const acct = await studio('/api/studio/account');
+    assert.equal(acct.status, 200);
+    const mine = (acct.data.takedowns || []).find((t) => (t.detail || '').includes(run));
+    if (mine) await studio('/api/studio/account', { action: 'takedown_done', id: mine.id });
+    return acct.data.admin ? 'filed and closed' : 'filed';
+  });
+
+  await step('the health check reports what is switched on, with no keys in it', async () => {
+    const r = await http('/api/health');
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.database, true);
+    assert.equal(r.data.storage, true);
+    assert.notEqual(r.data.payments, 'LIVE', 'THE DEPLOYED BUILD IS USING A LIVE STRIPE KEY');
+    assert.ok(!/sk_|eyJ|re_/.test(JSON.stringify(r.data)));
+    return `payments ${r.data.payments}, texts ${r.data.texts ? 'on' : 'off'}`;
+  });
+
+  await step('legal pages are up', async () => {
+    for (const path of ['/terms', '/privacy', '/takedown']) assert.equal((await fetch(BASE + path)).status, 200, path);
   });
 
   await step('revoking access shuts the gallery immediately', async () => {

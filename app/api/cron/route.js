@@ -1,6 +1,7 @@
 import { db, json, fail, appUrl } from '@/lib/server';
 import { refundStale, removeSessionFiles } from '@/lib/core';
 import { sendEmail } from '@/lib/email';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,7 @@ export const maxDuration = 60;
 
 // Runs once a day on its own: refunds, one reminder before a gallery closes,
 // deleting photos after their 7 days, and a recap of the last 24 hours.
-export async function GET(req) {
+async function get_(req) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return fail('Not allowed.', 401);
   const base = appUrl(req);
@@ -93,3 +94,5 @@ export async function GET(req) {
   }
   return json(out);
 }
+
+export const GET = guard('cron GET', get_);

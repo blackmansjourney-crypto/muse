@@ -2,6 +2,8 @@ import { db, store, json, fail, body, appUrl, clean, requirePhotographer, signMa
 import { entitlement, removeSessionFiles, ordered, GALLERY_DAYS } from '@/lib/core';
 import { processPhoto, hamming } from '@/lib/photos';
 import { sendEmail } from '@/lib/email';
+import { sendSms } from '@/lib/sms';
+import { guard, logEvent } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +19,7 @@ async function own(req, params) {
   return { me, session, venue };
 }
 
-export async function GET(req, { params }) {
+async function get_(req, { params }) {
   const ctx = await own(req, params);
   if (ctx.error) return ctx.error;
   const { session, venue, me } = ctx;
@@ -47,7 +49,7 @@ export async function GET(req, { params }) {
       spot: session.spot,
       look: session.look,
     },
-    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode },
+    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, priceRetouch: venue.price_retouch || 0 },
     photos: (photos || []).map((p, i) => ({
       id: p.id,
       n: i + 1,
@@ -58,13 +60,14 @@ export async function GET(req, { params }) {
       top: p.id === topId,
       owned: ent.hasAll || ent.unlocked.has(p.id),
       score: p.score,
+      retouch: p.retouch || null,
     })),
     purchases: (purchases || []).map((p) => ({ id: p.id, package: p.package, amount: p.amount, status: p.status, prepaid: p.prepaid })),
     messages: messages || [],
   });
 }
 
-export async function POST(req, { params }) {
+async function post_(req, { params }) {
   const ctx = await own(req, params);
   if (ctx.error) return ctx.error;
   const { session, venue, me } = ctx;
@@ -129,6 +132,11 @@ export async function POST(req, { params }) {
         return fail('Could not save the photo. Try again.', 500);
       }
       await upd({ expires_at: new Date(Date.now() + GALLERY_DAYS * 86400000).toISOString() });
+      if (session.phone && !session.sms_ready_at) {
+        await upd({ sms_ready_at: new Date().toISOString() });
+        await sendSms(session.phone, `Your photos from ${venue.name} are landing now: ${appUrl(req)}/g/${session.token}`);
+        await logEvent('first_photo', { photographerId: me.id, sessionId: session.id });
+      }
       if (session.email && !session.ready_email_at) {
         await upd({ ready_email_at: new Date().toISOString() });
         await sendEmail({
@@ -141,6 +149,30 @@ export async function POST(req, { params }) {
         });
       }
       return json({ id: ins.data.id, flags: out.flags, similar: !!twin });
+    }
+    case 'retouch_upload': {
+      const path = String(b.path || '');
+      if (!path.startsWith(`sessions/${session.id}/orig/`)) return fail('Bad upload.');
+      const { data: p } = await db().from('photos').select('*').eq('id', b.photoId).eq('session_id', session.id).maybeSingle();
+      if (!p) return fail('Photo not found.', 404);
+      let out;
+      try {
+        let logo = null;
+        if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
+        out = await processPhoto(await download(path), logo);
+      } catch {
+        return fail('That file is not a photo MUSE can read. Use JPEG or PNG.', 415);
+      }
+      const ups = await Promise.all([
+        store().upload(p.preview_path, out.preview, { contentType: 'image/jpeg', upsert: true }),
+        store().upload(p.display_path, out.display, { contentType: 'image/jpeg', upsert: true }),
+      ]);
+      if (ups.some((u) => u.error)) return fail('Could not store the retouch. Try again.', 500);
+      await db().from('photos').update({ original_path: path, width: out.width, height: out.height, retouch: 'done' }).eq('id', p.id);
+      if (p.original_path !== path) await store().remove([p.original_path]);
+      await db().from('messages').insert({ session_id: session.id, sender: 'photographer', body: 'Your retouched edit is in. Open the photo again to save the new version.' });
+      await logEvent('retouch_delivered', { photographerId: me.id, sessionId: session.id });
+      return json({ ok: true });
     }
     case 'hide': {
       await db().from('photos').update({ hidden: b.hidden !== false }).eq('id', b.photoId).eq('session_id', session.id);
@@ -161,12 +193,15 @@ export async function POST(req, { params }) {
       return json({ ok: true });
     }
     case 'gift': {
+      await logEvent('gift', { photographerId: me.id, sessionId: session.id });
       await db().from('purchases').insert({ session_id: session.id, package: 'all', amount: 0, status: 'paid', paid_at: new Date().toISOString() });
       return json({ ok: true });
     }
-    case 'call_up':
+    case 'call_up': {
       await upd({ line_status: 'up' });
-      return json({ ok: true });
+      const texted = await sendSms(session.phone, `You're up for your MUSE photos at ${venue.name}. Find ${me.display_name}${venue.home_base ? ' ' + venue.home_base : ''} and hold up your screen. Your number is ${session.code}.`);
+      return json({ ok: true, texted });
+    }
     case 'line_done':
       await upd({ line_status: 'done' });
       return json({ ok: true });
@@ -178,13 +213,18 @@ export async function POST(req, { params }) {
       return json({ ok: true });
     case 'revoke':
       await upd({ status: 'revoked', line_status: session.line_status ? 'done' : null });
+      await logEvent('revoked', { photographerId: me.id, sessionId: session.id, code: session.code });
       return json({ ok: true });
     case 'delete': {
       await removeSessionFiles(session.id);
       await db().from('sessions').delete().eq('id', session.id);
+      await logEvent('session_deleted', { photographerId: me.id, code: session.code });
       return json({ ok: true });
     }
     default:
       return fail('Unknown request.');
   }
 }
+
+export const GET = guard('studio/sessions/id GET', get_);
+export const POST = guard('studio/sessions/id POST', post_);

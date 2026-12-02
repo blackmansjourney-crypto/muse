@@ -1,4 +1,5 @@
-import { db, json, fail, body, clean, requirePhotographer } from '@/lib/server';
+import { db, json, fail, body, clean, newToken, requirePhotographer } from '@/lib/server';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,7 @@ const cents = (v, d) => {
   return Number.isFinite(n) && n >= 100 && n <= 100000 ? n : d;
 };
 
-export async function POST(req) {
+async function post_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const b = await body(req);
@@ -26,12 +27,18 @@ export async function POST(req) {
     free_story: b.free_story !== false,
     free_list: b.free_list !== false,
     home_base: clean(b.home_base, 80),
+    min_age: [18, 19, 21].includes(Number(b.min_age)) ? Number(b.min_age) : 21,
+    share_pct: Math.max(0, Math.min(100, Math.round(Number(b.share_pct) || 0))),
+    price_retouch: Number(b.price_retouch) > 0 ? cents(b.price_retouch, 0) : 0,
   };
   if (typeof b.logo_path === 'string' && b.logo_path.startsWith(`logos/${me.id}/`)) row.logo_path = b.logo_path;
+  if (typeof b.hero_path === 'string' && b.hero_path.startsWith(`heroes/${me.id}/`)) row.hero_path = b.hero_path;
   const q = b.id
     ? db().from('venues').update(row).eq('id', b.id).eq('photographer_id', me.id).select().single()
-    : db().from('venues').insert({ ...row, photographer_id: me.id }).select().single();
+    : db().from('venues').insert({ ...row, photographer_id: me.id, owner_key: newToken() }).select().single();
   const { data, error: e } = await q;
   if (e) return fail(e.code === '23505' ? 'That link name is taken. Try another.' : 'Could not save the venue.', 400);
   return json({ venue: data });
 }
+
+export const POST = guard('studio/venues POST', post_);

@@ -4,6 +4,9 @@ import { startCheckout, confirmCheckout } from '@/lib/pay';
 import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
 import { beaconFor } from '@/lib/beacon';
+import { CONSENT_VERSION } from '@/lib/rules';
+import { guard, logEvent } from '@/lib/log';
+import { smsOn } from '@/lib/sms';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +29,7 @@ function gate(session) {
   return null;
 }
 
-export async function GET(req, { params }) {
+async function get_(req, { params }) {
   const { token } = await params;
   const ctx = await load(token);
   if (!ctx) return json({ state: 'gone' }, 404);
@@ -46,6 +49,7 @@ export async function GET(req, { params }) {
   const paths = [];
   for (const p of list) paths.push(owns(p) ? p.display_path : p.preview_path, owns(p) ? p.original_path : null);
   if (venue.logo_path) paths.push(venue.logo_path);
+  if (venue.hero_path) paths.push(venue.hero_path);
   if (session.free_photo_path) paths.push(session.free_photo_path);
   if (session.selfie_path) paths.push(session.selfie_path);
   const urls = await signMany(paths);
@@ -84,7 +88,11 @@ export async function GET(req, { params }) {
       prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
       freeStory: venue.free_story,
       homeBase: venue.home_base || null,
+      heroUrl: venue.hero_path ? urls[venue.hero_path] || null : null,
+      minAge: venue.min_age || 21,
+      priceRetouch: venue.price_retouch || 0,
     },
+    texts: smsOn(),
     photographer: { name: photographer.display_name },
     photos: list.map((p, i) => ({
       id: p.id,
@@ -95,6 +103,7 @@ export async function GET(req, { params }) {
       file: owns(p) ? urls[p.original_path] || null : null,
       w: p.width,
       h: p.height,
+      retouch: p.retouch || null,
     })),
     comped: ent.comped,
     hasAll: ent.hasAll,
@@ -104,7 +113,7 @@ export async function GET(req, { params }) {
   });
 }
 
-export async function POST(req, { params }) {
+async function post_(req, { params }) {
   const { token } = await params;
   const ctx = await load(token);
   if (!ctx) return fail('This link is no longer active.', 404);
@@ -114,6 +123,7 @@ export async function POST(req, { params }) {
   if (b.action === 'delete') {
     await removeSessionFiles(session.id);
     await db().from('sessions').delete().eq('id', session.id);
+    await logEvent('guest_deleted_data', { photographerId: session.photographer_id, code: session.code });
     return json({ ok: true });
   }
   const closed = gate(session);
@@ -121,12 +131,15 @@ export async function POST(req, { params }) {
 
   if (b.action === 'consent') {
     if (b.agree !== true) return fail('Tap yes to continue.');
+    if (b.age !== true) return fail(`Confirm you are ${venue.min_age || 21} or older.`);
     const phone = cleanPhone(b.phone);
     if (!phone && !session.phone) return fail('Add a phone number so your photos can find you.');
     await db()
       .from('sessions')
       .update({
         consent_at: session.consent_at || new Date().toISOString(),
+        consent_version: session.consent_version || CONSENT_VERSION,
+        age_ok: true,
         status: session.status === 'pending' ? 'live' : session.status,
         guest_name: clean(b.name, 60) || session.guest_name,
         phone: phone || session.phone,
@@ -134,6 +147,7 @@ export async function POST(req, { params }) {
         expires_at: session.expires_at || new Date(Date.now() + GALLERY_DAYS * 86400000).toISOString(),
       })
       .eq('id', session.id);
+    await logEvent('consent', { photographerId: session.photographer_id, sessionId: session.id, version: CONSENT_VERSION, source: session.source });
     return json({ ok: true });
   }
 
@@ -198,6 +212,16 @@ export async function POST(req, { params }) {
   const valid = new Set((photos || []).map((p) => p.id));
   const picked = [...new Set(Array.isArray(b.photoIds) ? b.photoIds : [])].filter((id) => valid.has(id) && !ent.unlocked.has(id));
 
+  if (b.action === 'retouch') {
+    const photo = (photos || []).find((x) => x.id === b.photoId);
+    if (!venue.price_retouch) return fail('Retouching is not offered here.');
+    if (!photo || !(ent.hasAll || ent.unlocked.has(photo.id))) return fail('Unlock the photo first.');
+    if (photo.retouch) return fail('A retouch is already on the way for this one.');
+    const out = await startCheckout({ session, venue, pkg: 'retouch', amount: venue.price_retouch, photoIds: [photo.id], prepaid: false, base: appUrl(req) });
+    if (out.error) return fail(out.error, 502);
+    return json({ url: out.url });
+  }
+
   if (b.action === 'checkout') {
     if (ent.hasAll) return fail('Everything is already yours.');
     const pkg = b.package === 'all' || !picked.length ? 'all' : packageFor(picked.length);
@@ -242,3 +266,6 @@ export async function POST(req, { params }) {
 
   return fail('Unknown request.');
 }
+
+export const GET = guard('g/token GET', get_);
+export const POST = guard('g/token POST', post_);

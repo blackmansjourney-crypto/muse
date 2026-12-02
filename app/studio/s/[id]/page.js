@@ -1,8 +1,9 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
 import { QR, usePoll, Thread } from '@/components/ui';
+import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
 const FLAG = { soft: 'Soft', dark: 'Dark', bright: 'Blown' };
 
@@ -51,46 +52,95 @@ export default function SessionPage() {
 
   const mark = (key, patch) => setQueue((q) => q.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
-  // Upload one photo. Safe to run twice: the same file never becomes two photos.
+  // Upload one photo. It retries by itself with a growing pause, and survives a closed tab.
+  const tries = useRef(new Map());
   const sendOne = async (key) => {
     const file = files.current.get(key);
     if (!file) return;
     mark(key, { state: 'sending', error: '' });
     try {
-      const ext = /png$/i.test(file.type) ? 'png' : 'jpg';
-      const u = await studio('/api/studio/upload-url', { kind: 'photo', sessionId: id, clientKey: key, ext });
-      if (!u.done) {
-        if (!u.skipUpload) {
-          const up = await supa().storage.from('muse').uploadToSignedUrl(u.path, u.token, file, { contentType: file.type || 'image/jpeg' });
-          if (up.error && !/exist/i.test(up.error.message || '')) throw new Error('Upload dropped. Tap retry.');
-        }
-        await studio(api, { action: 'photo', path: u.path, clientKey: key });
-      }
+      await sendPhoto(id, key, file);
       files.current.delete(key);
+      tries.current.delete(key);
+      queueDrop(id, key);
       setQueue((q) => q.filter((x) => x.key !== key));
       load();
     } catch (e) {
-      mark(key, { state: 'failed', error: e.message });
+      const n = (tries.current.get(key) || 0) + 1;
+      tries.current.set(key, n);
+      if (n < 5 && e.status !== 415 && e.status !== 404) {
+        mark(key, { state: 'retrying', error: navigator.onLine ? 'Retrying' : 'No signal · will resume' });
+        setTimeout(() => files.current.has(key) && sendOne(key), Math.min(30000, 2000 * 2 ** n));
+      } else {
+        mark(key, { state: 'failed', error: e.message });
+      }
     }
   };
+  const drain = async (keys) => {
+    const worker = async () => {
+      while (keys.length) await sendOne(keys.shift());
+    };
+    // Two at a time keeps things moving on venue wifi without choking it.
+    await Promise.all([worker(), worker()]);
+  };
+
+  // Pick up anything left over from before: a dropped connection, a closed tab, a dead battery.
+  useEffect(() => {
+    let on = true;
+    queueFor(id).then((left) => {
+      if (!on || !left.length) return;
+      const fresh = [];
+      for (const x of left) {
+        if (files.current.has(x.key)) continue;
+        files.current.set(x.key, x.file);
+        fresh.push({ key: x.key, name: x.name, state: 'waiting' });
+      }
+      setQueue((q) => [...q, ...fresh]);
+      drain(fresh.map((x) => x.key));
+    });
+    const back = () => {
+      for (const key of files.current.keys()) {
+        tries.current.set(key, 0);
+        sendOne(key);
+      }
+    };
+    window.addEventListener('online', back);
+    return () => {
+      on = false;
+      window.removeEventListener('online', back);
+    };
+  }, [id]);
 
   const pick = async (e) => {
     const list = [...(e.target.files || [])];
     e.target.value = '';
     const fresh = [];
     for (const file of list) {
-      const key = `${file.name}:${file.size}:${file.lastModified}`;
+      const key = keyFor(file);
       if (files.current.has(key)) continue;
       files.current.set(key, file);
+      queuePut(id, key, file);
       fresh.push({ key, name: file.name, state: 'waiting' });
     }
     setQueue((q) => [...q, ...fresh]);
-    // Two at a time keeps things moving on venue wifi without choking it.
-    const keys = fresh.map((x) => x.key);
-    const worker = async () => {
-      while (keys.length) await sendOne(keys.shift());
-    };
-    await Promise.all([worker(), worker()]);
+    await drain(fresh.map((x) => x.key));
+  };
+
+  const retouch = async (photoId, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErr('');
+    try {
+      const u = await studio('/api/studio/upload-url', { kind: 'photo', sessionId: id, clientKey: `retouch:${photoId}:${Date.now()}`, ext: /png$/i.test(file.type) ? 'png' : 'jpg' });
+      const up = await supa().storage.from('muse').uploadToSignedUrl(u.path, u.token, file, { contentType: file.type || 'image/jpeg' });
+      if (up.error) throw new Error('Upload dropped. Try again.');
+      await studio(api, { action: 'retouch_upload', photoId, path: u.path });
+      links.current.delete(photoId);
+      load();
+    } catch (e2) {
+      setErr(e2.message);
+    }
   };
 
   if (!d) return <main className="screen">{err ? <><div className="err">{err}</div><button className="btn2" onClick={() => router.push('/studio')}>Back to studio</button></> : <><div className="grow" /><div className="skel" style={{ height: 120 }} /></>}</main>;
@@ -144,7 +194,7 @@ export default function SessionPage() {
           {queue.map((q) => (
             <div key={q.key} className="item" style={{ padding: '10px 0' }}>
               <span className="note" style={{ overflowWrap: 'anywhere' }}>{q.name}{q.error ? ' · ' + q.error : ''}</span>
-              {q.state === 'failed' ? <button className="chip warn" onClick={() => sendOne(q.key)}>Retry</button> : <span className="cap dim">{q.state === 'sending' ? 'Sending' : 'Queued'}</span>}
+              {q.state === 'failed' ? <button className="chip warn" onClick={() => { tries.current.set(q.key, 0); sendOne(q.key); }}>Retry</button> : <span className="cap dim">{q.state === 'sending' ? 'Sending' : q.state === 'retrying' ? 'Waiting' : 'Queued'}</span>}
             </div>
           ))}
         </div>
@@ -156,9 +206,9 @@ export default function SessionPage() {
           {d.photos.map((p) => (
             <button key={p.id} className={'thumb' + (p.hidden ? ' off' : '')} onClick={() => setSel(p.id === sel ? null : p.id)} style={p.id === sel ? { outline: '1px solid var(--gold)', outlineOffset: -1 } : undefined}>
               {p.url && <img src={p.url} alt={`Photo ${p.n}`} loading="lazy" />}
-              {(p.top || p.hidden || p.owned || p.similar || p.flags.length > 0) && (
+              {(p.top || p.hidden || p.owned || p.similar || p.retouch === 'requested' || p.flags.length > 0) && (
                 <span className={'cap flag' + (p.top || p.owned ? ' gold' : '')}>
-                  {p.hidden ? 'Hidden' : p.owned && d.venue.mode === 'guest_pays' ? 'Sold' : p.top ? 'Top pick' : p.similar ? 'Similar' : FLAG[p.flags[0]]}
+                  {p.hidden ? 'Hidden' : p.retouch === 'requested' ? 'Retouch due' : p.owned && d.venue.mode === 'guest_pays' ? 'Sold' : p.top ? 'Top pick' : p.similar ? 'Similar' : FLAG[p.flags[0]]}
                 </span>
               )}
             </button>
@@ -171,6 +221,7 @@ export default function SessionPage() {
         <div className="chips">
           <span className="chip" style={{ border: 0, paddingLeft: 0 }}>No. {selected.n}{selected.similar ? ' · looks like another frame' : ''}{selected.flags.length ? ' · ' + selected.flags.map((f) => FLAG[f]).join(', ') : ''}</span>
           <button className="chip" onClick={() => act({ action: 'hide', photoId: selected.id, hidden: !selected.hidden })}>{selected.hidden ? 'Show to guest' : 'Hide from guest'}</button>
+          {selected.retouch === 'requested' && <label className="chip on" style={{ cursor: 'pointer' }}>Upload retouch<input type="file" accept="image/jpeg,image/png" hidden onChange={(e) => retouch(selected.id, e)} /></label>}
           {!selected.owned && <button className="chip warn" onClick={() => act({ action: 'delete_photo', photoId: selected.id }).then(() => setSel(null))}>Delete</button>}
         </div>
       )}

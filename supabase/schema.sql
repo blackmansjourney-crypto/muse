@@ -111,3 +111,45 @@ alter table sessions add column if not exists spot text;
 alter table sessions add column if not exists look text;
 alter table sessions add column if not exists selfie_path text;
 alter table venues add column if not exists home_base text;
+
+-- Trust, upsells and scale (safe to run again).
+alter table sessions add column if not exists consent_version text;
+alter table sessions add column if not exists age_ok boolean;
+alter table sessions add column if not exists sms_ready_at timestamptz;
+alter table venues add column if not exists min_age int not null default 21;
+alter table venues add column if not exists owner_key text unique;
+alter table venues add column if not exists share_pct int not null default 0;
+alter table venues add column if not exists hero_path text;
+alter table venues add column if not exists price_retouch int not null default 0;
+alter table photographers add column if not exists status text not null default 'active';
+alter table photographers add column if not exists stripe_account_id text;
+alter table photographers add column if not exists payouts_ready boolean not null default false;
+alter table photos add column if not exists retouch text;
+alter table purchases add column if not exists fee int not null default 0;
+alter table purchases drop constraint if exists purchases_package_check;
+alter table purchases add constraint purchases_package_check check (package in ('one','three','all','retouch'));
+
+create table if not exists events (
+  id bigint generated always as identity primary key,
+  photographer_id uuid,
+  session_id uuid,
+  kind text not null,
+  detail jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+create index if not exists events_owner_idx on events (photographer_id, created_at desc);
+create index if not exists events_kind_idx on events (kind, created_at desc);
+
+create table if not exists takedowns (
+  id uuid primary key default gen_random_uuid(),
+  name text,
+  contact text not null,
+  venue text,
+  night text,
+  detail text not null,
+  status text not null default 'open',
+  created_at timestamptz not null default now()
+);
+
+alter table events enable row level security;
+alter table takedowns enable row level security;

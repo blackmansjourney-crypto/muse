@@ -7,6 +7,7 @@ import { Powered, QR, usePoll } from '@/components/ui';
 export default function Studio() {
   const [auth, setAuth] = useState('loading'); // loading | out | in | denied
   const [missing, setMissing] = useState(false);
+  const [why, setWhy] = useState('');
 
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -30,7 +31,7 @@ export default function Studio() {
   }
   if (auth === 'loading') return <main className="screen"><div className="grow" /><div className="skel" style={{ height: 120 }} /></main>;
   if (auth === 'out') return <SignIn />;
-  return <Dash denied={() => setAuth('denied')} isDenied={auth === 'denied'} />;
+  return <Dash denied={(msg) => { setWhy(msg || ''); setAuth('denied'); }} isDenied={auth === 'denied'} why={why} />;
 }
 
 function SignIn() {
@@ -70,7 +71,7 @@ function SignIn() {
   );
 }
 
-function Dash({ denied, isDenied }) {
+function Dash({ denied, isDenied, why }) {
   const router = useRouter();
   const [d, setD] = useState(null);
   const [tab, setTab] = useState('sessions');
@@ -82,7 +83,7 @@ function Dash({ denied, isDenied }) {
       setD(await studio('/api/studio/overview'));
       setErr('');
     } catch (e) {
-      if (e.status === 403) denied();
+      if (e.status === 403) denied(e.message);
       else if (e.status === 401) supa().auth.signOut();
       else setErr(e.message);
     }
@@ -93,8 +94,8 @@ function Dash({ denied, isDenied }) {
     return (
       <main className="screen">
         <div className="grow" />
-        <h2 className="display">Not on<br /><em>the list yet.</em></h2>
-        <p className="soft">This email is not enabled for MUSE. Sign in with the studio email.</p>
+        <h2 className="display">Almost<br /><em>in.</em></h2>
+        <p className="soft">{why || 'Your request is in. You will get an email when your studio is switched on.'}</p>
         <button className="btn2" onClick={() => supa().auth.signOut()}>Sign out</button>
         <div className="grow" />
       </main>
@@ -128,8 +129,9 @@ function Dash({ denied, isDenied }) {
         </div>
       )}
       <button className="btn" disabled={!d.venues.length} onClick={() => setCreating(true)}>New session</button>
+      <button className="btn2" onClick={() => router.push('/studio/roll')}>Auto-sort a whole roll</button>
       <div className="tabs">
-        {['sessions', 'line', 'venues'].map((t) => (
+        {['sessions', 'line', 'venues', 'more'].map((t) => (
           <button key={t} className={'tab cap' + (tab === t ? ' on' : '')} onClick={() => setTab(t)}>{t === 'line' ? 'The line' : t}</button>
         ))}
       </div>
@@ -142,6 +144,7 @@ function Dash({ denied, isDenied }) {
       )}
       {tab === 'line' && <Line venues={d.venues} go={(id) => router.push('/studio/s/' + id)} />}
       {tab === 'venues' && <Venues d={d} reload={load} />}
+      {tab === 'more' && <More d={d} go={(path) => router.push(path)} />}
     </main>
   );
 }
@@ -321,7 +324,13 @@ function VenueForm({ venue, back }) {
     free_list: venue?.free_list ?? true,
     logo_path: venue?.logo_path || null,
     home_base: venue?.home_base || '',
+    min_age: venue?.min_age || 21,
+    share_pct: venue?.share_pct || 0,
+    retouch: (venue?.price_retouch || 0) / 100,
+    hero_path: venue?.hero_path || null,
   }));
+  const [heroName, setHeroName] = useState('');
+  const [copied, setCopied] = useState(false);
   const [tableNo, setTableNo] = useState('');
   const [logoName, setLogoName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -329,18 +338,19 @@ function VenueForm({ venue, back }) {
   const [saved, setSaved] = useState(venue);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
-  const pickLogo = async (e) => {
+  const pickLogo = (e) => pickFile(e, 'logo');
+  const pickFile = async (e, kind) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setBusy(true);
     setErr('');
     try {
       const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-      const u = await studio('/api/studio/upload-url', { kind: 'logo', ext });
+      const u = await studio('/api/studio/upload-url', { kind, ext });
       const up = await supa().storage.from('muse').uploadToSignedUrl(u.path, u.token, file, { contentType: file.type });
-      if (up.error) throw new Error('Logo upload failed. Try a PNG or SVG.');
-      set('logo_path', u.path);
-      setLogoName(file.name);
+      if (up.error) throw new Error(kind === 'logo' ? 'Logo upload failed. Try a PNG or SVG.' : 'Image upload failed. Try a JPEG.');
+      set(kind === 'logo' ? 'logo_path' : 'hero_path', u.path);
+      (kind === 'logo' ? setLogoName : setHeroName)(file.name);
     } catch (e2) {
       setErr(e2.message);
     }
@@ -356,6 +366,7 @@ function VenueForm({ venue, back }) {
         price_one: Math.round(f.one * 100),
         price_three: Math.round(f.three * 100),
         price_all: Math.round(f.all * 100),
+        price_retouch: Math.round((Number(f.retouch) || 0) * 100),
       });
       setSaved(r.venue);
       set('id', r.venue.id);
@@ -394,6 +405,22 @@ function VenueForm({ venue, back }) {
         <input type="file" accept="image/png,image/svg+xml,image/webp" hidden onChange={pickLogo} />
       </label>
       <div className="note">Transparent PNG or SVG. It is stamped on every preview shot at this venue.</div>
+      <label className="btn2" style={{ cursor: 'pointer' }}>
+        {heroName || (f.hero_path ? 'Replace hero photo' : 'Upload hero photo')}
+        <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => pickFile(e, 'hero')} />
+      </label>
+      <div className="note">Your best frame from this room. It is the first thing guests see when they scan. Use a photo you have permission to show.</div>
+      <div className="chips">
+        {[21, 18].map((a) => <button type="button" key={a} className={'chip' + (Number(f.min_age) === a ? ' on' : '')} onClick={() => set('min_age', a)}>{a}+ venue</button>)}
+      </div>
+      {f.pricing_mode === 'guest_pays' && (
+        <>
+          <div className="field"><label className="cap" htmlFor="rt">Retouch $</label><input id="rt" type="number" min="0" step="1" value={f.retouch} onChange={(e) => set('retouch', e.target.value)} /></div>
+          <div className="note">Paid add-on on photos a guest already owns. You upload the edit and it replaces theirs. 0 switches it off.</div>
+          <div className="field"><label className="cap" htmlFor="sp">Venue %</label><input id="sp" type="number" min="0" max="100" step="1" value={f.share_pct} onChange={(e) => set('share_pct', e.target.value)} /></div>
+          <div className="note">The venue&rsquo;s cut of guest sales, shown on the owner&rsquo;s page. You settle it with them; MUSE does not pay it out.</div>
+        </>
+      )}
       {err && <div className="err">{err}</div>}
       <button className="btn" disabled={busy}>{busy ? 'Saving' : 'Save venue'}</button>
       {saved && (
@@ -405,9 +432,123 @@ function VenueForm({ venue, back }) {
           <div className="hair" />
           <div className="cap dim">Table code · tells you which table they are at</div>
           <div className="field"><label className="cap" htmlFor="tn">Table</label><input id="tn" inputMode="numeric" placeholder="12" value={tableNo} onChange={(e) => setTableNo(e.target.value.replace(/[^\w-]/g, '').slice(0, 12))} /></div>
+          {saved.owner_key && (
+            <>
+              <div className="hair" />
+              <div className="cap dim">Owner&rsquo;s page · numbers only, no guest details</div>
+              <div className="note" style={{ overflowWrap: 'anywhere' }}>{`${window.location.origin}/o/${saved.owner_key}`}</div>
+              <button type="button" className="btn2" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/o/${saved.owner_key}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy owner link'}</button>
+            </>
+          )}
           {tableNo && <><QR value={`${link}?t=${tableNo}`} label={`Code for table ${tableNo}`} /><div className="note" style={{ textAlign: 'center', overflowWrap: 'anywhere' }}>{link}?t={tableNo}</div></>}
         </>
       )}
     </form>
+  );
+}
+
+const EVENT = {
+  consent: 'Guest said yes',
+  purchase: 'Sale',
+  refund: 'Automatic refund',
+  gift: 'Gifted a gallery',
+  revoked: 'Access revoked',
+  first_photo: 'First photo delivered',
+  retouch_delivered: 'Retouch delivered',
+  session_deleted: 'Session deleted',
+  guest_deleted_data: 'Guest deleted their data',
+  takedown_requested: 'Takedown requested',
+  takedown_closed: 'Takedown closed',
+  photographer_approved: 'Photographer approved',
+  photographer_paused: 'Photographer paused',
+  error: 'Error',
+};
+
+function More({ d, go }) {
+  const [a, setA] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => studio('/api/studio/account').then(setA).catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+  const act = async (body) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await studio('/api/studio/account', body);
+      if (r.url) {
+        window.location.href = r.url;
+        return;
+      }
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+  if (!a) return err ? <div className="err">{err}</div> : <div className="skel" style={{ height: 60 }} />;
+  const waiting = (a.photographers || []).filter((p) => p.status === 'pending');
+  const others = (a.photographers || []).filter((p) => p.status !== 'pending' && p.email !== d.me.email);
+  const when = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (
+    <>
+      {err && <div className="err">{err}</div>}
+      <div className="cap dim">Switched on</div>
+      <div className="chips">
+        {[['Payments', d.ready.payments], ['Email', d.ready.email], ['Texts', d.ready.texts], ['Concierge', d.ready.concierge]].map(([k, on]) => <span key={k} className={'chip' + (on ? ' on' : '')}>{k} {on ? 'on' : 'off'}</span>)}
+      </div>
+
+      {!a.admin && (
+        <>
+          <div className="hair" />
+          <div className="cap dim">Payouts</div>
+          <div className="note">{a.payouts.ready ? `Sales pay out to your bank through Stripe${a.payouts.feePct ? `, less a ${a.payouts.feePct}% platform fee` : ''}.` : 'Connect a bank account before your first night so guest payments reach you.'}</div>
+          {!a.payouts.ready && <button className="btn" disabled={busy} onClick={() => act({ action: 'connect' })}>{a.payouts.connected ? 'Finish payout setup' : 'Set up payouts'}</button>}
+        </>
+      )}
+
+      {a.admin && (
+        <>
+          {a.takedowns.length > 0 && (
+            <>
+              <div className="hair" />
+              <div className="cap gold">Takedown requests · answer within 24 hours</div>
+              <div className="list">
+                {a.takedowns.map((t) => (
+                  <div key={t.id} className="item" style={{ alignItems: 'flex-start' }}>
+                    <span><span className="name" style={{ fontSize: 18 }}>{t.name || 'No name'} · {t.contact}</span><br /><span className="note">{[t.venue, t.night].filter(Boolean).join(' · ')}</span><br /><span className="note" style={{ color: 'var(--soft)' }}>{t.detail}</span></span>
+                    <button className="chip" disabled={busy} onClick={() => act({ action: 'takedown_done', id: t.id })}>Done</button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="hair" />
+          <div className="cap dim">Photographers</div>
+          {!waiting.length && !others.length && <div className="note">Nobody else yet. Any photographer who signs in at /studio lands here for your approval.</div>}
+          <div className="list">
+            {waiting.map((p) => (
+              <div key={p.id} className="item"><span><span className="name" style={{ fontSize: 18 }}>{p.email}</span><br /><span className="cap gold">Waiting</span></span><button className="chip on" disabled={busy} onClick={() => act({ action: 'approve', id: p.id })}>Approve</button></div>
+            ))}
+            {others.map((p) => (
+              <div key={p.id} className="item"><span><span className="name" style={{ fontSize: 18 }}>{p.display_name} · {p.email}</span><br /><span className="cap dim">{p.status}{p.payouts_ready ? ' · payouts ready' : ' · no payouts yet'}</span></span>{p.status === 'active' ? <button className="chip" disabled={busy} onClick={() => act({ action: 'pause', id: p.id })}>Pause</button> : <button className="chip on" disabled={busy} onClick={() => act({ action: 'approve', id: p.id })}>Switch on</button>}</div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="hair" />
+      <div className="cap dim">Activity</div>
+      {!a.events.length && <div className="note">Nothing yet. Sales, refunds, consents and errors are logged here.</div>}
+      <div className="list">
+        {a.events.map((e) => (
+          <button key={e.id} className="item" style={{ padding: '10px 0' }} disabled={!e.session_id} onClick={() => e.session_id && go('/studio/s/' + e.session_id)}>
+            <span><span className={e.kind === 'error' ? 'err' : ''} style={{ fontSize: 14 }}>{EVENT[e.kind] || e.kind}{e.detail?.amount ? ' · ' + money(e.detail.amount) : ''}{e.detail?.code ? ' · ' + e.detail.code : ''}</span>{e.kind === 'error' && <><br /><span className="note">{e.detail?.where}: {e.detail?.message}</span></>}</span>
+            <span className="note" style={{ whiteSpace: 'nowrap' }}>{when(e.created_at)}</span>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

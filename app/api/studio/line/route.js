@@ -1,11 +1,12 @@
 import { db, json, fail, requirePhotographer, signMany } from '@/lib/server';
 import { beaconFor } from '@/lib/beacon';
 import { lineFor } from '@/lib/core';
+import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(req) {
+async function get_(req) {
   const { me, error } = await requirePhotographer(req);
   if (error) return error;
   const venueId = new URL(req.url).searchParams.get('venueId');
@@ -31,3 +32,5 @@ export async function GET(req) {
     })),
   });
 }
+
+export const GET = guard('studio/line GET', get_);
