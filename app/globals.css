@@ -156,3 +156,9 @@ textarea.area:focus { border-color: var(--gold); }
 
 .herovid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .herovid { display: none; } }
+
+/* Photo first: the reveal screen */
+.reveal { position: relative; overflow: hidden; }
+.revealimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.countdown { align-items: baseline; }
+.countdown .num { font-size: 22px; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { stampSvg } from '@/lib/stamp';
 import { useParams } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
 import { Powered, usePoll, Thread, QR, Legal } from '@/components/ui';
@@ -17,6 +18,8 @@ export default function GuestPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [justPaid, setJustPaid] = useState(false);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => { try { setSeen(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
   const links = useRef(new Map());
 
   const load = async () => {
@@ -186,6 +189,11 @@ export default function GuestPage() {
   }
 
   const locked = photos.filter((p) => !p.owned);
+  if (!seen && !justPaid && locked.length === photos.length && !data.credits) {
+    const lead = photos.find((p) => p.top) || photos[0];
+    const enter = () => { try { localStorage.setItem('muse:seen:' + token, '1'); } catch {} setSeen(true); };
+    return wrap(<Reveal photo={lead} count={photos.length} venue={venue} who={who} enter={enter} />);
+  }
   const chosen = picked.filter((id) => locked.some((p) => p.id === id));
   const toggle = (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const open = photos.find((p) => p.id === openId);
@@ -214,6 +222,7 @@ export default function GuestPage() {
         </div>
       </div>
       <div className="hair" />
+      <Countdown until={session.expiresAt} />
       {justPaid && <div className="cap gold in">Paid. Your photos are unlocked.</div>}
       {session.refunded && <div className="note">Your pre-payment was refunded.</div>}
       {data.comped && <div className="cap gold">On the house · courtesy of {venue.name}</div>}
@@ -244,7 +253,7 @@ export default function GuestPage() {
 
       {allMine ? (
         <div className="col">
-          <div className="note">Tap any photo to save it at full quality. New photos from tonight will appear here too. Gallery closes in 7 days.</div>
+          <div className="note">Tap any photo to save it at full quality. New photos from tonight will appear here too.</div>
           <Powered />
         </div>
       ) : data.credits > 0 ? (
@@ -283,7 +292,7 @@ export default function GuestPage() {
               {open.owned ? (
                 <>
                   <a className="btn" href={open.file ? `${open.file}&download=muse-${session.code}-${open.n}.jpg` : '#'}>Save full quality ↓</a>
-                  <Story photo={open} venue={venue} code={session.code} />
+                  <Story photo={open} venue={venue} code={session.code} night={session.night} />
                   {venue.priceRetouch > 0 && !open.retouch && <button className="btn2" disabled={busy} onClick={() => act({ action: 'retouch', photoId: open.id })}>Retouched edit · {money(venue.priceRetouch)}</button>}
                   {open.retouch === 'requested' && <div className="note">Retouch paid. The new version will replace this photo here.</div>}
                   {open.retouch === 'done' && <div className="cap gold">Retouched edit</div>}
@@ -435,7 +444,48 @@ function Slate({ who, bare }) {
 }
 
 // Story export, made on the phone: the photo on a 9:16 canvas with the venue name and a quiet MUSE mark.
-function Story({ photo, venue, code }) {
+// The first thing a guest sees when photos land: the photo itself. Price comes after.
+function Reveal({ photo, count, venue, who, enter }) {
+  return (
+    <main className="screen reveal">
+      {photo.url && <img className="revealimg in" src={photo.url} alt="Your photo from tonight" />}
+      <div className="heroshade" aria-hidden="true" />
+      <div className="row cap over"><span>{venue.name}</span><span className="gold">Just in</span></div>
+      <div className="grow" />
+      <div className="col over">
+        <div className="rule" />
+        <h1 className="display in">That&rsquo;s<br /><em>you.</em></h1>
+        <p className="soft in2" style={{ margin: 0 }}>{count === 1 ? `${who} just sent your first photo.` : `${who} sent ${count} photos of you. This is the best one.`}</p>
+        <button className="btn in3" onClick={enter}>{count === 1 ? 'See it' : `See all ${count}`}</button>
+      </div>
+    </main>
+  );
+}
+
+// Time left before the gallery closes. Calm for days, gold and ticking in the last 24 hours.
+function Countdown({ until }) {
+  const [now, setNow] = useState(() => Date.now());
+  const left = until ? new Date(until).getTime() - now : 0;
+  const urgent = left > 0 && left < 86400000;
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), urgent ? 1000 : 60000);
+    return () => clearInterval(t);
+  }, [urgent]);
+  if (!until || left <= 0) return null;
+  const two = (n) => String(n).padStart(2, '0');
+  const d = Math.floor(left / 86400000);
+  const h = Math.floor((left % 86400000) / 3600000);
+  const m = Math.floor((left % 3600000) / 60000);
+  const sec = Math.floor((left % 60000) / 1000);
+  return (
+    <div className="row countdown" role="timer" aria-label="Time until this gallery closes">
+      <span className={'cap ' + (urgent ? 'gold' : 'dim')}>{urgent ? 'Last day · gone in' : 'Gone in'}</span>
+      <span className={'num ' + (urgent ? 'gold' : '')}>{urgent ? `${two(h)}:${two(m)}:${two(sec)}` : `${d}d ${two(h)}h ${two(m)}m`}</span>
+    </div>
+  );
+}
+
+function Story({ photo, venue, code, night }) {
   const [state, setState] = useState('idle');
   const [file, setFile] = useState(null);
   const make = async () => {
@@ -471,15 +521,19 @@ function Story({ photo, venue, code }) {
       const css = getComputedStyle(document.documentElement);
       const display = css.getPropertyValue('--f-display').trim() || 'serif';
       const sans = css.getPropertyValue('--f-sans').trim() || 'sans-serif';
-      x.fillStyle = '#C9A961';
-      x.fillRect(72, 1672, 96, 2);
-      x.fillStyle = '#F2EEE6';
-      x.font = `400 68px ${display}, serif`;
-      x.fillText(venue.name, 72, 1762, 936);
-      x.font = `500 24px ${sans}, sans-serif`;
+      const stamp = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = rej;
+        i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(stampSvg(W, H, { venue: venue.name, date: night || '' }));
+      });
+      x.drawImage(stamp, 0, 0, W, H);
+      const sans = getComputedStyle(document.documentElement).getPropertyValue('--f-sans').trim() || 'sans-serif';
+      x.font = `500 22px ${sans}, sans-serif`;
       if ('letterSpacing' in x) x.letterSpacing = '6px';
       x.fillStyle = '#B5AFA4';
-      x.fillText('MUSE  ·  POWERED BY ATCHÉ', 72, 1816);
+      x.textAlign = 'right';
+      x.fillText('MUSE  ·  POWERED BY ATCHÉ', W - 60, 150);
       const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
       setFile(new File([blob], `muse-story-${code}-${photo.n}.jpg`, { type: 'image/jpeg' }));
       setState('ready');

@@ -3,6 +3,7 @@ import { entitlement, lineFor, refundStale, removeSessionFiles, ordered, package
 import { startCheckout, confirmCheckout } from '@/lib/pay';
 import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
+import { nightLabel } from '@/lib/stamp';
 import { beaconFor } from '@/lib/beacon';
 import { CONSENT_VERSION } from '@/lib/rules';
 import { guard, logEvent } from '@/lib/log';
@@ -73,6 +74,7 @@ async function get_(req, { params }) {
       line: session.line_status,
       place,
       expiresAt: session.expires_at,
+      night: nightLabel(session.created_at),
       freePhotoId: session.free_photo_id,
       freeUrl: session.free_photo_path ? urls[session.free_photo_path] || null : null,
       refunded,
@@ -256,7 +258,7 @@ async function post_(req, { params }) {
     if (session.free_photo_id) return json({ ok: true });
     const photo = (photos || []).find((p) => p.id === b.photoId);
     if (!photo) return fail('Pick a photo.');
-    const out = await storyCopy(await download(photo.display_path));
+    const out = await storyCopy(await download(photo.display_path), { venue: venue.name, date: nightLabel(session.created_at) });
     const path = `sessions/${session.id}/free/${photo.id}.jpg`;
     const up = await store().upload(path, out, { contentType: 'image/jpeg', upsert: true });
     if (up.error) return fail('Could not prepare that one. Try again.', 500);

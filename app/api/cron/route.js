@@ -36,11 +36,12 @@ async function get_(req) {
     ]);
     await db().from('sessions').update({ reminder_sent_at: iso(now) }).eq('id', s.id);
     if (!photos || paid) continue;
+    const hoursLeft = Math.max(1, Math.round((new Date(s.expires_at).getTime() - now) / 3600000));
     const sent = await sendEmail({
       to: s.email,
-      subject: 'Your photos come down tomorrow',
+      subject: `${hoursLeft} hours left on your photos`,
       heading: 'Last look.',
-      lines: [`Your ${photos} photo${photos === 1 ? '' : 's'} will be deleted when the gallery closes. This is the only reminder you will get.`],
+      lines: [`Your ${photos} ${photos === 1 ? 'photo comes' : 'photos come'} down in about ${hoursLeft} hours. After that they are deleted for good.`, 'This is the only reminder you will get.'],
       button: 'Open my gallery',
       url: `${base}/g/${s.token}`,
     });
