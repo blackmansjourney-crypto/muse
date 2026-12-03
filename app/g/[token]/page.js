@@ -528,7 +528,6 @@ function Story({ photo, venue, code, night }) {
         i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(stampSvg(W, H, { venue: venue.name, date: night || '' }));
       });
       x.drawImage(stamp, 0, 0, W, H);
-      const sans = getComputedStyle(document.documentElement).getPropertyValue('--f-sans').trim() || 'sans-serif';
       x.font = `500 22px ${sans}, sans-serif`;
       if ('letterSpacing' in x) x.letterSpacing = '6px';
       x.fillStyle = '#B5AFA4';
