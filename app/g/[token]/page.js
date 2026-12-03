@@ -18,8 +18,8 @@ export default function GuestPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [justPaid, setJustPaid] = useState(false);
-  const [seen, setSeen] = useState(true);
-  useEffect(() => { try { setSeen(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
+  const [revealed, setRevealed] = useState(true);
+  useEffect(() => { try { setRevealed(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
   const links = useRef(new Map());
 
   const load = async () => {
@@ -189,9 +189,9 @@ export default function GuestPage() {
   }
 
   const locked = photos.filter((p) => !p.owned);
-  if (!seen && !justPaid && locked.length === photos.length && !data.credits) {
+  if (!revealed && !justPaid && locked.length === photos.length && !data.credits) {
     const lead = photos.find((p) => p.top) || photos[0];
-    const enter = () => { try { localStorage.setItem('muse:seen:' + token, '1'); } catch {} setSeen(true); };
+    const enter = () => { try { localStorage.setItem('muse:seen:' + token, '1'); } catch {} setRevealed(true); };
     return wrap(<Reveal photo={lead} count={photos.length} venue={venue} who={who} enter={enter} />);
   }
   const chosen = picked.filter((id) => locked.some((p) => p.id === id));
