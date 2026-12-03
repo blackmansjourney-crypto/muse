@@ -21,7 +21,7 @@ export default function VenueMenu() {
   const [age, setAge] = useState(false);
 
   useEffect(() => {
-    call(`/api/v/${slug}`).then(setData).catch(() => setData({ state: 'gone' }));
+    call(`/api/v/${slug}`).then((d) => { setData(d); if (d?.venue?.freeList && d.venue.mode === 'guest_pays') setPkg('free'); }).catch(() => setData({ state: 'gone' }));
     const t = new URLSearchParams(window.location.search).get('t');
     if (t) {
       const label = 'Table ' + t.slice(0, 12);
@@ -54,10 +54,10 @@ export default function VenueMenu() {
   const options = comped
     ? []
     : [
-        { id: 'one', name: 'One photo', note: 'Your best frame, clean and full quality', price: venue.prices.one },
+        ...(venue.freeList ? [{ id: 'free', name: 'See them first', note: 'Pay after, only for the ones you love · paid guests go first', price: 0 }] : []),
+        { id: 'one', name: 'One photo · skip the line', note: 'Your best frame, clean and full quality', price: venue.prices.one },
         { id: 'three', name: 'Any three', note: 'Pick your three once they arrive', price: venue.prices.three },
         { id: 'all', name: 'The whole night', note: 'Every photo of you, all night', price: venue.prices.all },
-        ...(venue.freeList ? [{ id: 'free', name: 'The list', note: 'One watermarked photo · after paid guests', price: 0 }] : []),
       ];
   const paying = !comped && pkg !== 'free';
 
