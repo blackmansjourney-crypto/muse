@@ -24,7 +24,7 @@ export async function GET() {
     email: !!process.env.RESEND_API_KEY,
     texts: smsOn(),
     concierge: aiOn(),
-    dailyAutomation: !!process.env.CRON_SECRET,
+    dailyAutomation: !!(process.env.CRON_SECRET || process.env.CRON_KEY),
     appUrl: !!process.env.APP_URL,
   };
   return json(out, out.ok ? 200 : 503);

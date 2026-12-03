@@ -10,7 +10,7 @@ export const maxDuration = 60;
 // Runs once a day on its own: refunds, one reminder before a gallery closes,
 // deleting photos after their 7 days, and a recap of the last 24 hours.
 async function get_(req) {
-  const secret = process.env.CRON_SECRET;
+  const secret = process.env.CRON_SECRET || process.env.CRON_KEY;
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return fail('Not allowed.', 401);
   const base = appUrl(req);
   const now = Date.now();
