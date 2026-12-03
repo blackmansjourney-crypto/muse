@@ -25,6 +25,12 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
+      - name: Build check
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-check
+          NEXT_TELEMETRY_DISABLED: 1
       - name: Deploy to production
         run: npx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
         env:
