@@ -1,0 +1,31 @@
+# Runs the checks, then deploys to Vercel, every time main changes.
+# Needs one repository secret: VERCEL_TOKEN (GitHub > Settings > Secrets and variables > Actions).
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  VERCEL_ORG_ID: team_SGMgefQWoQC4Y515nt8q6b0R
+  VERCEL_PROJECT_ID: prj_uybI2Gh7E3KBJm2HgAoToBcMnBu0
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - name: Deploy to production
+        run: npx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
