@@ -150,3 +150,6 @@ textarea.area:focus { border-color: var(--gold); }
 .tbl th { text-align: right; font-weight: 500; padding: 0 0 8px; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .tbl td { text-align: right; padding: 10px 0; border-top: 1px solid var(--rule); font-family: var(--f-display), serif; font-size: 18px; }
+
+/* Email fields: smaller type so a full address fits on a phone */
+.field input[type='email'] { font-size: 17px; text-overflow: ellipsis; letter-spacing: 0; }

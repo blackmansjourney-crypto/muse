@@ -43,7 +43,15 @@ function SignIn() {
     e.preventDefault();
     setBusy(true);
     setErr('');
-    const { error } = await supa().auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin + '/studio' } });
+    let error = null;
+    try {
+      const r = await fetch('/api/auth/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email.trim() }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.error) error = { message: j.error };
+      else if (!j.sent) ({ error } = await supa().auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin + '/studio' } }));
+    } catch (e) {
+      error = { message: 'Could not reach the server. Try again.' };
+    }
     setBusy(false);
     if (error) setErr(error.message);
     else setSent(true);
