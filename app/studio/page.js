@@ -35,7 +35,7 @@ export default function Studio() {
 }
 
 function SignIn() {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('muse:email') || ''; } catch { return ''; } });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -54,7 +54,7 @@ function SignIn() {
     }
     setBusy(false);
     if (error) setErr(error.message);
-    else setSent(true);
+    else { try { localStorage.setItem('muse:email', email.trim()); } catch {} setSent(true); }
   };
   return (
     <main className="screen">

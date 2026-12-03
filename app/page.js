@@ -4,7 +4,9 @@ import { Powered, Return } from '@/components/ui';
 export default function Home() {
   return (
     <main className="screen">
-      <div className="hero" aria-hidden="true" />
+      <video className="herovid" autoPlay muted loop playsInline preload="auto" poster="/demo/chicha.jpg" aria-hidden="true">
+        <source src="/hero.mp4" type="video/mp4" />
+      </video>
       <div className="heroshade" aria-hidden="true" />
       <div className="row cap over"><span>Muse</span><span className="dim">Est. DC</span></div>
       <div className="grow" />
