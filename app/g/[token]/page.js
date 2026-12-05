@@ -370,7 +370,7 @@ function Shell({ now, who, canAsk, ask, children }) {
             <h2 className="display">How this<br /><em>works.</em></h2>
             <div>
               <div className="step"><span className="n">1</span><span>Say yes. Your photos are private to this page.</span></div>
-              <div className="step"><span className="n">2</span><span>Get shot. If you are in line, this screen changes color when it is your turn. Hold it up so {who} can find you.</span></div>
+              <div className="step"><span className="n">2</span><span>Get your photo taken. If you are in line, this screen changes color when it is your turn. Hold it up so {who} can find you.</span></div>
               <div className="step"><span className="n">3</span><span>Your photos land here within minutes. Pick the ones you want, pay, save. They stay up for 7 days.</span></div>
             </div>
             <div className="cap gold">Right now · {now}</div>
@@ -397,19 +397,19 @@ function Consent({ session, venue, who, busy, err, act, texts }) {
       <div className="row cap" style={{ position: 'absolute', top: 52, left: 28, right: 28 }}><span>{venue.name}</span><span>Muse</span></div>
       <form className="col over" style={{ gap: 20 }} onSubmit={(e) => { e.preventDefault(); try { if (phone) localStorage.setItem('muse:phone', phone); } catch {} act({ action: 'consent', agree: true, age, name, phone }); }}>
         <div className="rule" />
-        <h1 className="display in">Caught<br /><em>tonight.</em></h1>
+        <h1 className="display in">Your night,<br /><em>in frame.</em></h1>
         <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>
-          {who} is shooting for {venue.name}. Say yes and your photos arrive here in minutes. Private, and yours.
+          {who} is shooting for {venue.name}. Say yes and your photos arrive on this page in minutes. Only you can see them. Nothing gets posted.
         </p>
         <div className="col in3">
           <div className="field"><label className="cap" htmlFor="name">Name</label><input id="name" autoComplete="given-name" placeholder="First name" value={name} onChange={(e) => setName(e.target.value)} /></div>
           {!session.hasPhone && (
             <div className="field"><label className="cap" htmlFor="phone">Phone</label><input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="202 555 0100" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
           )}
-          <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight.</span></label>
+          <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight, for my own private gallery.</span></label>
           {err && <div className="err">{err}</div>}
           <button className="btn" disabled={busy || !age}>Yes — photograph me</button>
-          <div className="note" style={{ textAlign: 'center' }}>Used only for your gallery · delete anytime{texts ? ' · you will get a text when your photos land, reply STOP to end' : ''}</div>
+          <div className="note" style={{ textAlign: 'center' }}>Your number is only for your link · never shared · delete anytime{texts ? ' · you will get a text when your photos land, reply STOP to end' : ''}</div>
           <Legal />
           <Powered />
         </div>

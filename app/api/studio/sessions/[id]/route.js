@@ -222,7 +222,7 @@ async function post_(req, { params }) {
         await sendEmail({
           to: session.email,
           subject: `Your photos from ${venue.name}`,
-          heading: 'Caught tonight.',
+          heading: 'Your night, in frame.',
           lines: [`${me.display_name} just sent your first photo. More will appear on the same page as they are shot. The gallery stays up for ${GALLERY_DAYS} days.`],
           button: 'Open my gallery',
           url: `${appUrl(req)}/g/${session.token}`,

@@ -19,7 +19,7 @@ async function get_(req, { params }) {
   const [{ data: photographer }, line, urls] = await Promise.all([
     db().from('photographers').select('display_name').eq('id', venue.photographer_id).single(),
     lineFor(venue.id),
-    signMany([venue.logo_path, venue.hero_path]),
+    signMany([venue.logo_path, venue.hero_path, ...(venue.preview_paths || [])], 3600),
   ]);
   return json({
     state: 'ok',
@@ -30,7 +30,8 @@ async function get_(req, { params }) {
       prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
       freeList: venue.free_list,
       homeBase: venue.home_base || null,
-      heroUrl: venue.hero_path ? urls[venue.hero_path] || null : null,
+      heroUrl: urls[venue.hero_path || (venue.preview_paths || [])[0]] || null,
+      previews: (venue.preview_paths || []).map((p) => urls[p]).filter(Boolean),
       minAge: venue.min_age || 21,
     },
     photographer: { name: photographer?.display_name || 'Your photographer' },

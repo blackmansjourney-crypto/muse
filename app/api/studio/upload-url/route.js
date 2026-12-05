@@ -13,6 +13,9 @@ async function post_(req) {
   let path;
   if (b.kind === 'logo') {
     path = `logos/${me.id}/${Date.now()}.${ext}`;
+  } else if (b.kind === 'preview') {
+    if (ext === 'svg') return fail('Preview photos must be photos.');
+    path = `previews/${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   } else if (b.kind === 'hero') {
     if (ext === 'svg') return fail('The hero image must be a photo.');
     path = `heroes/${me.id}/${Date.now()}.${ext}`;

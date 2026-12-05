@@ -56,7 +56,7 @@ async function get_(req) {
     tonight: new Date(s.created_at).getTime() > since,
   }));
   const tonight = rows.filter((r) => r.tonight);
-  const urls = await signMany((venues || []).map((v) => v.logo_path));
+  const urls = await signMany((venues || []).flatMap((v) => [v.logo_path, ...(v.preview_paths || [])]), 3600);
   return json({
     me: { name: me.display_name, email: me.email, admin: !!me.admin, workUrl: me.work_url || '' },
     stats: {
@@ -67,7 +67,7 @@ async function get_(req) {
       opted: tonight.filter((r) => r.consented).length,
     },
     sessions: rows,
-    venues: (venues || []).map((v) => ({ ...v, logoUrl: v.logo_path ? urls[v.logo_path] || null : null })),
+    venues: (venues || []).map((v) => ({ ...v, logoUrl: v.logo_path ? urls[v.logo_path] || null : null, previewUrls: Object.fromEntries((v.preview_paths || []).map((p) => [p, urls[p]]).filter((x) => x[1])) })),
     ready: { payments: !!process.env.STRIPE_SECRET_KEY, email: !!process.env.RESEND_API_KEY, concierge: aiOn(), texts: smsOn() },
   });
 }

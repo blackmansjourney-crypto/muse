@@ -50,7 +50,8 @@ async function get_(req, { params }) {
   const paths = [];
   for (const p of list) paths.push(owns(p) ? p.display_path : p.preview_path, owns(p) ? p.original_path : null);
   if (venue.logo_path) paths.push(venue.logo_path);
-  if (venue.hero_path) paths.push(venue.hero_path);
+  const heroPath = venue.hero_path || (venue.preview_paths || [])[0] || null;
+  if (heroPath) paths.push(heroPath);
   if (session.free_photo_path) paths.push(session.free_photo_path);
   if (session.selfie_path) paths.push(session.selfie_path);
   const urls = await signMany(paths);
@@ -90,7 +91,7 @@ async function get_(req, { params }) {
       prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all },
       freeStory: venue.free_story,
       homeBase: venue.home_base || null,
-      heroUrl: venue.hero_path ? urls[venue.hero_path] || null : null,
+      heroUrl: heroPath ? urls[heroPath] || null : null,
       minAge: venue.min_age || 21,
       priceRetouch: venue.price_retouch || 0,
     },

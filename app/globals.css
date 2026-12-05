@@ -245,3 +245,10 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .find .field input { height: 40px; }
 .notes { border-bottom: 0; }
 .notes label { padding-bottom: 0; }
+/* Venue preview photos on the home page */
+.slides { position: absolute; inset: 0; overflow: hidden; }
+.slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.6s ease; transform: scale(1.04); }
+.slide.on { opacity: .78; animation: slowpush 9s ease-out forwards; }
+@keyframes slowpush { from { transform: scale(1.04); } to { transform: scale(1); } }
+.slidecap { position: absolute; top: 76px; left: 28px; color: var(--cream); opacity: .7; }
+@media (prefers-reduced-motion: reduce) { .slide.on { animation: none; } }

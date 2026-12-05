@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { QRPanel, WaitingList, PhotoSettings, FindGuest, GuestNotes, ViewToggle } from '@/components/studio';
 import { Reveal } from '@/components/reveal';
+import { VenueSlides } from '@/components/slides';
 
 const now = Date.now();
 const iso = (min) => new Date(now - min * 60000).toISOString();
@@ -41,6 +42,23 @@ export default function Screens() {
         <button className="btn">New session</button>
         <button className="btn2">Auto-sort a whole roll</button>
         <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
+      </main>
+    );
+  }
+  if (view === 'landing') {
+    return (
+      <main className="screen">
+        <VenueSlides slides={[{ url: '/demo/publicbar.jpg', venue: 'Public Bar Live' }, { url: '/demo/awakening.jpg', venue: 'Focus Social Club' }]} />
+        <div className="heroshade" aria-hidden="true" />
+        <div className="row cap over"><span>Muse</span><span className="dim">Washington, DC</span></div>
+        <div className="grow" />
+        <div className="col over">
+          <div className="rule" />
+          <h1 className="display in">Your night,<br /><em>in frame.</em></h1>
+          <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>The photographer at your venue sends your photos straight to your phone, before you leave. Only you can see them. Nothing gets posted.</p>
+          <div className="note in3">Got a code from your photographer or the venue? Point your phone camera at it.</div>
+          <span className="link cap dim in3">Photographer? Sign in →</span>
+        </div>
       </main>
     );
   }
@@ -94,7 +112,7 @@ export default function Screens() {
   return (
     <main className="screen" style={{ gap: 14 }}>
       <h2 className="display">Design <em>review.</em></h2>
-      {['qr', 'find', 'guest', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
+      {['landing', 'qr', 'find', 'guest', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
     </main>
   );
 }

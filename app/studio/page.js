@@ -381,7 +381,34 @@ function VenueForm({ venue, back }) {
     share_pct: venue?.share_pct || 0,
     retouch: (venue?.price_retouch || 0) / 100,
     hero_path: venue?.hero_path || null,
+    preview_paths: venue?.preview_paths || [],
   }));
+  const [thumbs, setThumbs] = useState(() => venue?.previewUrls || {});
+  // Venue preview photos: shrunk on the phone to a sharp 2400px before upload, so they load fast and still look crisp.
+  const pickPreviews = async (e) => {
+    const list = [...(e.target.files || [])].slice(0, 6 - f.preview_paths.length);
+    e.target.value = '';
+    if (!list.length) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const added = [];
+      const local = {};
+      for (const file of list) {
+        const blob = await sharpen(file);
+        const u = await studio('/api/studio/upload-url', { kind: 'preview', ext: 'jpg' });
+        const up = await supa().storage.from('muse').uploadToSignedUrl(u.path, u.token, blob, { contentType: 'image/jpeg' });
+        if (up.error) throw new Error('A photo did not upload. Try again.');
+        added.push(u.path);
+        local[u.path] = URL.createObjectURL(blob);
+      }
+      setThumbs((t) => ({ ...t, ...local }));
+      set('preview_paths', [...f.preview_paths, ...added].slice(0, 6));
+    } catch (e2) {
+      setErr(e2.message);
+    }
+    setBusy(false);
+  };
   const [heroName, setHeroName] = useState('');
   const [copied, setCopied] = useState(false);
   const [tableNo, setTableNo] = useState('');
@@ -461,6 +488,24 @@ function VenueForm({ venue, back }) {
         <input type="file" accept="image/png,image/svg+xml,image/webp" hidden onChange={pickLogo} />
       </label>
       <div className="note">Transparent PNG or SVG. It is stamped on every preview shot at this venue.</div>
+      <div className="cap" style={{ marginTop: 6 }}>Preview photos · {f.preview_paths.length} of 6</div>
+      {f.preview_paths.length > 0 && (
+        <div className="thumbs">
+          {f.preview_paths.map((p, i) => (
+            <div key={p} className="thumb">
+              {thumbs[p] && <img src={thumbs[p]} alt={`Preview ${i + 1}`} />}
+              <button type="button" className="cap flag" onClick={() => set('preview_paths', f.preview_paths.filter((x) => x !== p))}>Remove</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {f.preview_paths.length < 6 && (
+        <label className="btn2" style={{ cursor: 'pointer' }}>
+          Add preview photos
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={pickPreviews} />
+        </label>
+      )}
+      <div className="note">Your best frames from this room. They play on the MUSE home page and behind this venue&rsquo;s sign-up. Only use photos of people who said yes to being shown. Save the venue to put them live.</div>
       <label className="btn2" style={{ cursor: 'pointer' }}>
         {heroName || (f.hero_path ? 'Replace hero photo' : 'Upload hero photo')}
         <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => pickFile(e, 'hero')} />
@@ -607,4 +652,17 @@ function More({ d, go }) {
       </div>
     </>
   );
+}
+
+// Resize a photo in the browser: long edge 2400px, high-quality JPEG. Small files, no visible softness on a phone.
+async function sharpen(file, max = 2400) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that photo.'))), 'image/jpeg', 0.9));
 }

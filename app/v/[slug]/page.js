@@ -86,7 +86,7 @@ export default function VenueMenu() {
       <form className="col over" style={{ gap: 18, flexGrow: 1 }} onSubmit={join}>
         <div className="grow" />
         <div className="rule" />
-        <h1 className="display in">Get<br /><em>shot.</em></h1>
+        <h1 className="display in">Your night,<br /><em>in frame.</em></h1>
         <p className="soft in2" style={{ margin: 0 }}>
           {comped
             ? `Photos are on the house tonight, courtesy of ${venue.name}. Get in line and ${who} will come to you.`
@@ -103,6 +103,7 @@ export default function VenueMenu() {
         </div>
         <div className="field"><label className="cap" htmlFor="name">Name</label><input id="name" autoComplete="given-name" placeholder="First name" value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="field"><label className="cap" htmlFor="phone">Phone</label><input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="202 555 0100" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+        <div className="note">Only to text you your private link. Never shared, never used for promos.</div>
         <div className="cap dim">Where will you be?{venue.homeBase ? ` · ${who} shoots ${venue.homeBase}` : ''}</div>
         <div className="chips" role="radiogroup" aria-label="Where you are">
           {[...(table ? [table] : []), ...SPOTS].map((sp) => (
@@ -110,7 +111,7 @@ export default function VenueMenu() {
           ))}
         </div>
         <div className="field"><label className="cap" htmlFor="look">Wearing</label><input id="look" placeholder="optional · red dress" value={look} maxLength={80} onChange={(e) => setLook(e.target.value)} style={{ fontSize: 18 }} /></div>
-        <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight.</span></label>
+        <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight, for my own private gallery. Nothing gets posted.</span></label>
         {err && <div className="err">{err}</div>}
         <button className="btn" disabled={busy || !age}>{busy ? 'One moment' : paying ? `Pay ${money(venue.prices[pkg])} · get in line` : 'Yes — put me in line'}</button>
         <div className="note" style={{ textAlign: 'center' }}>

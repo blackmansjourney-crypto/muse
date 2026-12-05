@@ -174,3 +174,5 @@ alter table sessions add column if not exists notes text;
 alter table sessions add column if not exists nudge_sent_at timestamptz;
 -- A link to the photographer's own work, shown on guest galleries.
 alter table photographers add column if not exists work_url text;
+-- Up to six preview photos per venue, shown on the home page and the venue's sign-up page.
+alter table venues add column if not exists preview_paths text[] not null default '{}';

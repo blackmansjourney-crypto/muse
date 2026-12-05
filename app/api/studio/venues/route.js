@@ -34,6 +34,7 @@ async function post_(req) {
   if (['tiled', 'band', 'film', 'center'].includes(b.watermark)) row.watermark = b.watermark;
   if (typeof b.logo_path === 'string' && b.logo_path.startsWith(`logos/${me.id}/`)) row.logo_path = b.logo_path;
   if (typeof b.hero_path === 'string' && b.hero_path.startsWith(`heroes/${me.id}/`)) row.hero_path = b.hero_path;
+  if (Array.isArray(b.preview_paths)) row.preview_paths = b.preview_paths.filter((p) => typeof p === 'string' && p.startsWith(`previews/${me.id}/`)).slice(0, 6);
   const q = b.id
     ? db().from('venues').update(row).eq('id', b.id).eq('photographer_id', me.id).select().single()
     : db().from('venues').insert({ ...row, photographer_id: me.id, owner_key: newToken() }).select().single();
