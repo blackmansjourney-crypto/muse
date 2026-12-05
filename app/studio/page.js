@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supa, studio, money } from '@/lib/client';
-import { Powered, QR, usePoll, HowTo } from '@/components/ui';
+import { Powered, QR, usePoll, HowTo, WatermarkPicker } from '@/components/ui';
 
 export default function Studio() {
   const [auth, setAuth] = useState('loading'); // loading | out | in | denied
@@ -357,6 +357,7 @@ function VenueForm({ venue, back }) {
     free_story: venue?.free_story ?? true,
     free_list: venue?.free_list ?? true,
     logo_path: venue?.logo_path || null,
+    watermark: venue?.watermark || 'tiled',
     home_base: venue?.home_base || '',
     min_age: venue?.min_age || 21,
     share_pct: venue?.share_pct || 0,
@@ -434,6 +435,9 @@ function VenueForm({ venue, back }) {
       ) : (
         <div className="note">Guests pay nothing. Every photo unlocks clean for them, and the venue settles with you directly.</div>
       )}
+      <div className="cap" style={{ marginTop: 6 }}>Watermark on unpaid previews</div>
+      <WatermarkPicker value={f.watermark} onChange={(id) => set('watermark', id)} />
+      <div className="note">The default for this venue. You can change it for any one guest from their session.</div>
       <label className="btn2" style={{ cursor: 'pointer' }}>
         {logoName || (f.logo_path ? 'Replace watermark logo' : 'Upload watermark logo')}
         <input type="file" accept="image/png,image/svg+xml,image/webp" hidden onChange={pickLogo} />

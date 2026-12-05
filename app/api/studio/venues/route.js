@@ -31,6 +31,7 @@ async function post_(req) {
     share_pct: Math.max(0, Math.min(100, Math.round(Number(b.share_pct) || 0))),
     price_retouch: Number(b.price_retouch) > 0 ? cents(b.price_retouch, 0) : 0,
   };
+  if (['tiled', 'band', 'film', 'center'].includes(b.watermark)) row.watermark = b.watermark;
   if (typeof b.logo_path === 'string' && b.logo_path.startsWith(`logos/${me.id}/`)) row.logo_path = b.logo_path;
   if (typeof b.hero_path === 'string' && b.hero_path.startsWith(`heroes/${me.id}/`)) row.hero_path = b.hero_path;
   const q = b.id

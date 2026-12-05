@@ -172,3 +172,45 @@ export function HowTo({ page = 'studio' }) {
     </>
   );
 }
+
+// Choose how unpaid previews are marked. Shows each style on a sample photo.
+export const WATERMARK_STYLES = [
+  ['tiled', 'Tiled', 'Repeated across the frame. Hardest to crop.'],
+  ['band', 'Band', 'A dark band through the middle with the venue name.'],
+  ['film', 'Film strip', 'Film edges top and bottom, quiet mark in the centre.'],
+  ['center', 'Centre mark', 'One large mark. Cleanest, easiest to crop.'],
+];
+export function WatermarkPicker({ value, onChange, extra }) {
+  const opts = extra ? [extra, ...WATERMARK_STYLES] : WATERMARK_STYLES;
+  return (
+    <div className="wmgrid" role="radiogroup" aria-label="Watermark">
+      {opts.map(([id, name, note, img]) => (
+        <button type="button" key={id} role="radio" aria-checked={value === id} className={'wm' + (value === id ? ' on' : '')} onClick={() => onChange(id)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img || `/watermarks/${id}.jpg`} alt="" loading="lazy" />
+          <span className="cap">{name}</span>
+          <span className="note">{note}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// For a signed-in photographer looking at a guest's page, the venue page or the home page: a way back to the studio.
+export function StudioLink() {
+  const [on, setOn] = useState(false);
+  const [path, setPath] = useState('');
+  useEffect(() => {
+    setPath(window.location.pathname);
+    let gone = false;
+    import('@/lib/client')
+      .then(({ supa }) => supa().auth.getSession())
+      .then(({ data }) => !gone && setOn(!!data?.session))
+      .catch(() => {});
+    return () => { gone = true; };
+  }, []);
+  if (!on || path.startsWith('/studio')) return null;
+  return (
+    <a className="studiolink cap" href="/studio" aria-label="Back to your studio">← Studio</a>
+  );
+}

@@ -1,7 +1,7 @@
 import { db, store, json, fail, body, appUrl, clean, requirePhotographer, signMany, download } from '@/lib/server';
 import { entitlement, removeSessionFiles, ordered, GALLERY_DAYS } from '@/lib/core';
 import { withSession, withComps, PRICING_MODES } from '@/lib/rules';
-import { processPhoto, hamming } from '@/lib/photos';
+import { processPhoto, previewFrom, hamming, watermarkId } from '@/lib/photos';
 import { sendEmail } from '@/lib/email';
 import { sendSms } from '@/lib/sms';
 import { guard, logEvent } from '@/lib/log';
@@ -50,7 +50,7 @@ async function get_(req, { params }) {
       spot: session.spot,
       look: session.look,
     },
-    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
+    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, watermark: venue.watermark || 'tiled', venueWatermark: venue.venue_watermark || 'tiled', prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
     photos: (photos || []).map((p, i) => ({
       id: p.id,
       n: i + 1,
@@ -93,6 +93,25 @@ async function post_(req, { params }) {
       await logEvent('session_pricing', { sessionId: session.id, photographerId: me.id, mode: row.pricing_mode || 'venue' });
       return json({ ok: true });
     }
+    case 'watermark': {
+      // Change the watermark for this guest and redo the previews they have already been sent.
+      const style = b.style === 'venue' ? null : watermarkId(b.style);
+      const r = await upd({ watermark: style });
+      if (r.error) return fail(/column/.test(r.error.message) ? 'Watermark choice needs the latest database update.' : 'Could not change the watermark.', 500);
+      const use = style || venue.venue_watermark || 'tiled';
+      const { data: list } = await db().from('photos').select('id, display_path, preview_path').eq('session_id', session.id);
+      let logo = null;
+      if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
+      let redone = 0;
+      for (const p of list || []) {
+        try {
+          const pv = await previewFrom(await download(p.display_path), logo, { style: use, venue: venue.name });
+          const up = await store().upload(p.preview_path, pv, { contentType: 'image/jpeg', upsert: true });
+          if (!up.error) redone++;
+        } catch {}
+      }
+      return json({ ok: true, redone, total: (list || []).length });
+    }
     case 'comp': {
       // Give one photo away free (or take that back, if nobody has paid for it).
       const r = await db().from('photos').update({ comp: !!b.comp }).eq('id', b.photoId).eq('session_id', session.id);
@@ -118,7 +137,7 @@ async function post_(req, { params }) {
       }
       let out;
       try {
-        out = await processPhoto(original, logo);
+        out = await processPhoto(original, logo, { style: venue.watermark, venue: venue.name });
       } catch {
         return fail('That file is not a photo MUSE can read. Use JPEG or PNG.', 415);
       }
@@ -183,7 +202,7 @@ async function post_(req, { params }) {
       try {
         let logo = null;
         if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
-        out = await processPhoto(await download(path), logo);
+        out = await processPhoto(await download(path), logo, { style: venue.watermark, venue: venue.name });
       } catch {
         return fail('That file is not a photo MUSE can read. Use JPEG or PNG.', 415);
       }

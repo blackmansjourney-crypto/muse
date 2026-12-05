@@ -182,3 +182,10 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 @keyframes drawrule { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .kicker { font-family: var(--f-display), 'Bodoni Moda', serif; font-style: italic; font-size: 17px; color: var(--grey, #8f887c); margin-top: -10px; }
 @media (prefers-reduced-motion: reduce) { .display.signed::after { animation: none; } }
+.wmgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.wm { display: flex; flex-direction: column; gap: 6px; padding: 0 0 8px; background: none; border: 1px solid rgba(242,238,230,.16); color: inherit; text-align: left; cursor: pointer; }
+.wm img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+.wm .cap, .wm .note { padding: 0 8px; }
+.wm .note { font-size: 11px; line-height: 1.35; }
+.wm.on { border-color: var(--gold); outline: 1px solid var(--gold); }
+.studiolink { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 45; padding: 9px 16px; background: rgba(10,10,10,.88); color: var(--gold); border: 1px solid rgba(201,169,97,.5); text-decoration: none; letter-spacing: .2em; backdrop-filter: blur(6px); }

@@ -1,5 +1,6 @@
 import { Bodoni_Moda, Archivo } from 'next/font/google';
 import './globals.css';
+import { StudioLink } from '@/components/ui';
 
 const display = Bodoni_Moda({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--f-display', display: 'swap' });
 const sans = Archivo({ subsets: ['latin'], variable: '--f-sans', display: 'swap' });
@@ -15,7 +16,10 @@ export const viewport = { width: 'device-width', initialScale: 1, viewportFit: '
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <StudioLink />
+      </body>
     </html>
   );
 }

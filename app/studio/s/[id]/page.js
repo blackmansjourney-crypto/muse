@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
-import { QR, usePoll, Thread, HowTo } from '@/components/ui';
+import { QR, usePoll, Thread, HowTo, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
 import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
 const FLAG = { soft: 'Soft', dark: 'Dark', bright: 'Blown' };
@@ -17,6 +17,8 @@ export default function SessionPage() {
   const [showQR, setShowQR] = useState(false);
   const [skipQR, setSkipQR] = useState(false);
   const [pricing, setPricing] = useState(null);
+  const [wm, setWm] = useState(null);
+  const [wmBusy, setWmBusy] = useState('');
   const [sel, setSel] = useState(null);
   const [text, setText] = useState('');
   const [more, setMore] = useState(false);
@@ -216,6 +218,18 @@ export default function SessionPage() {
           )}
           <div className="note">{pricing.mode === 'venue' ? `Back to ${d.venue.name}'s prices.` : pricing.mode === 'venue_comps' ? 'Every photo of this guest is free. Nothing to pay.' : 'Only this guest. Dollars. The venue stays as it is.'}</div>
           <button className="btn2" onClick={() => act({ action: 'pricing', mode: pricing.mode, price_one: Math.round(pricing.one * 100), price_three: Math.round(pricing.three * 100), price_all: Math.round(pricing.all * 100) }).then((ok) => ok && setPricing(null))}>Save for this guest</button>
+        </div>
+      )}
+      <button className="pricebar" onClick={() => setWm(wm ? null : (d.venue.watermark === d.venue.venueWatermark ? 'venue' : d.venue.watermark))}>
+        <span className="cap dim">Watermark</span>
+        <span className="cap">{(WATERMARK_STYLES.find((x) => x[0] === d.venue.watermark) || WATERMARK_STYLES[0])[1]}{d.venue.watermark !== d.venue.venueWatermark ? ' · this guest only' : ''}</span>
+        <span className="cap gold">{wm ? 'Close' : 'Change'}</span>
+      </button>
+      {wm && (
+        <div className="pricepanel">
+          <WatermarkPicker value={wm} onChange={setWm} extra={['venue', 'Venue default', `Use ${d.venue.name}'s setting.`, `/watermarks/${d.venue.venueWatermark}.jpg`]} />
+          <div className="note">Changes the previews {guest} already has too. Paid photos are never marked.</div>
+          <button className="btn2" disabled={!!wmBusy} onClick={async () => { setWmBusy('Redoing previews'); const ok = await act({ action: 'watermark', style: wm }); links.current.clear(); setWmBusy(''); if (ok) { setWm(null); load(); } }}>{wmBusy || 'Save for this guest'}</button>
         </div>
       )}
       {s.line === 'queued' && <button className="btn goldbtn" onClick={() => act({ action: 'call_up' })}>Call them up · &ldquo;You&rsquo;re up&rdquo;</button>}
