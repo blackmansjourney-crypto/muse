@@ -1,0 +1,72 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { QRPanel, WaitingList, PhotoSettings } from '@/components/studio';
+import { Reveal } from '@/components/reveal';
+
+const now = Date.now();
+const iso = (min) => new Date(now - min * 60000).toISOString();
+const WAITING = [
+  { id: 'a', name: 'Maya Brooks', venue: 'Chi-Cha Lounge', consented: false, createdAt: iso(2) },
+  { id: 'b', name: 'Will', venue: 'Chi-Cha Lounge', consented: true, createdAt: iso(9) },
+  { id: 'c', name: 'The Aunties', venue: 'Chi-Cha Lounge', consented: true, createdAt: iso(26) },
+];
+const PHOTOS = ['/demo/publicbar.jpg', '/demo/chicha.jpg', '/demo/awakening.jpg', '/demo/publicbar.jpg', '/demo/awakening.jpg', '/demo/chicha.jpg'];
+
+export default function Screens() {
+  const [view, setView] = useState(null);
+  useEffect(() => setView(new URLSearchParams(window.location.search).get('s')), []);
+  const [picked, setPicked] = useState(new Set([0, 2, 3]));
+  if (view === 'qr') return <QRPanel name="Maya Brooks" source="photographer" consented={false} link="https://muse.atcheofficial.com/g/sample" onUpload={() => {}} onBack={() => {}} onCancel={() => {}} />;
+  if (view === 'reveal') return <Reveal photo={{ url: '/demo/publicbar.jpg' }} count={6} venue={{ name: 'Public Bar Live' }} who="Xavier" enter={() => {}} />;
+  if (view === 'home') {
+    return (
+      <main className="screen" style={{ gap: 18 }}>
+        <div className="row"><div><div className="cap">Muse · Studio</div><div className="cap dim" style={{ fontSize: 9 }}>Powered by ATCH<span className="gold">É</span></div></div><span className="row" style={{ gap: 16 }}><span className="cap gold">? How</span><span className="cap dim">Sign out</span></span></div>
+        <h2 className="display signed" style={{ fontSize: 44 }}>Tonight</h2>
+        <div className="kicker">Doors are open, Xavier. Go catch someone.</div>
+        <div className="grid2">
+          <div><div className="cap dim">Open</div><div className="num">3</div></div>
+          <div><div className="cap dim">Delivered</div><div className="num">5</div></div>
+          <div><div className="cap dim">Bought</div><div className="num">2<span className="note"> · 40%</span></div></div>
+          <div><div className="cap dim">Tonight</div><div className="num gold">$44</div></div>
+        </div>
+        <WaitingList rows={WAITING} go={() => {}} />
+        <button className="btn">New session</button>
+        <button className="btn2">Auto-sort a whole roll</button>
+        <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
+      </main>
+    );
+  }
+  if (view === 'photos') {
+    return (
+      <main className="screen" style={{ gap: 16 }}>
+        <div className="row cap"><span>← Studio</span><span className="row" style={{ gap: 14 }}><span className="cap gold">? How</span><span className="cap"><span className="blink" />Live</span></span></div>
+        <h2 className="display" style={{ fontSize: 40 }}>Maya</h2>
+        <div className="row">
+          <span className="cap dim">6 photos</span>
+          <span className="row" style={{ gap: 14 }}><span className="cap dim">All</span><span className="cap gold">Settings · {picked.size}</span><span className="cap dim">Done</span></span>
+        </div>
+        <div className="thumbs">
+          {PHOTOS.map((src, i) => (
+            <button key={i} className={'thumb' + (picked.has(i) ? ' picked' : '')} onClick={() => { const n = new Set(picked); n.has(i) ? n.delete(i) : n.add(i); setPicked(n); }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={src} alt="" />
+              <span className="fno">{String(i + 1).padStart(2, '0')}A</span>
+              <span className={'tick' + (picked.has(i) ? ' on' : '')} />
+              {i === 1 && <span className="cap wmtag">Band</span>}
+            </button>
+          ))}
+        </div>
+        <PhotoSettings count={picked.size} current={null} guestDefault="center" pays onApply={() => {}} onClose={() => {}} />
+        <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
+      </main>
+    );
+  }
+  return (
+    <main className="screen" style={{ gap: 14 }}>
+      <h2 className="display">Design <em>review.</em></h2>
+      {['qr', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
+    </main>
+  );
+}

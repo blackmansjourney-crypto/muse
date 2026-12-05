@@ -1,10 +1,10 @@
-# Runs the checks, then deploys to Vercel, every time main changes.
+# Runs the checks, then deploys: main goes to production, the preview branch to a preview URL.
 # Needs one repository secret: VERCEL_TOKEN (GitHub > Settings > Secrets and variables > Actions).
 name: Test and deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, preview]
   workflow_dispatch:
 
 env:
@@ -12,7 +12,7 @@ env:
   VERCEL_PROJECT_ID: prj_uybI2Gh7E3KBJm2HgAoToBcMnBu0
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +32,14 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: build-check
           NEXT_TELEMETRY_DISABLED: 1
       - name: Deploy to production
+        if: github.ref == 'refs/heads/main'
         run: npx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy a preview
+        if: github.ref != 'refs/heads/main'
+        run: |
+          url=$(npx vercel@latest deploy --yes --token="$VERCEL_TOKEN")
+          echo "PREVIEW_URL=$url"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

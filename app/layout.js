@@ -11,7 +11,7 @@ export const metadata = {
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: 'MUSE', statusBarStyle: 'black-translucent' },
 };
-export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0A0A0A' };
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0D0B08' };
 
 export default function RootLayout({ children }) {
   return (

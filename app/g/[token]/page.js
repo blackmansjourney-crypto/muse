@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
 import { Powered, usePoll, Thread, QR, Legal } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
+import { Reveal } from '@/components/reveal';
 
 const KEEP_MS = 8 * 60 * 1000;
 
@@ -416,7 +417,7 @@ function Waiting({ session, venue, who, ask, act, busy, err }) {
       ) : (
         <>
           <h1 className="display in" style={{ fontSize: 52 }}>Your photos<br /><em>are coming.</em></h1>
-          <p className="soft in2" style={{ margin: 0 }}>Go dance. This page updates the moment they land.</p>
+          <p className="soft in2" style={{ margin: 0 }}>Go back to your night. We&rsquo;ll buzz you the second they land.</p>
         </>
       )}
       <div className="hair" />
@@ -444,24 +445,6 @@ function Slate({ who, bare }) {
 }
 
 // Story export, made on the phone: the photo on a 9:16 canvas with the venue name and a quiet MUSE mark.
-// The first thing a guest sees when photos land: the photo itself. Price comes after.
-function Reveal({ photo, count, venue, who, enter }) {
-  return (
-    <main className="screen reveal">
-      {photo.url && <img className="revealimg in" src={photo.url} alt="Your photo from tonight" />}
-      <div className="heroshade" aria-hidden="true" />
-      <div className="row cap over"><span>{venue.name}</span><span className="gold">Just in</span></div>
-      <div className="grow" />
-      <div className="col over">
-        <div className="rule" />
-        <h1 className="display in">That&rsquo;s<br /><em>you.</em></h1>
-        <p className="soft in2" style={{ margin: 0 }}>{count === 1 ? `${who} just sent your first photo.` : `${who} sent ${count} photos of you. This is the best one.`}</p>
-        <button className="btn in3" onClick={enter}>{count === 1 ? 'See it' : `See all ${count}`}</button>
-      </div>
-    </main>
-  );
-}
-
 // Time left before the gallery closes. Calm for days, gold and ticking in the last 24 hours.
 function Countdown({ until }) {
   const [now, setNow] = useState(() => Date.now());
@@ -503,7 +486,7 @@ function Story({ photo, venue, code, night }) {
       c.width = W;
       c.height = H;
       const x = c.getContext('2d');
-      x.fillStyle = '#0A0A0A';
+      x.fillStyle = '#0D0B08';
       x.fillRect(0, 0, W, H);
       const t = document.createElement('canvas');
       t.width = 27;

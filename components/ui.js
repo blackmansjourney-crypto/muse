@@ -14,7 +14,7 @@ export function QR({ value, label, tight }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let on = true;
-    QRCode.toDataURL(value, { margin: 0, width: 720, errorCorrectionLevel: 'M', color: { dark: '#0A0A0A', light: '#F2EEE6' } })
+    QRCode.toDataURL(value, { margin: 0, width: 720, errorCorrectionLevel: 'M', color: { dark: '#0D0B08', light: '#EFE7D6' } })
       .then((u) => on && setSrc(u))
       .catch(() => {});
     return () => {

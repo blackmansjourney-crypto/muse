@@ -63,6 +63,7 @@ async function get_(req, { params }) {
       score: p.score,
       retouch: p.retouch || null,
       comp: !!p.comp,
+      watermark: p.watermark || null,
     })),
     purchases: (purchases || []).map((p) => ({ id: p.id, package: p.package, amount: p.amount, status: p.status, prepaid: p.prepaid })),
     messages: messages || [],
@@ -99,7 +100,7 @@ async function post_(req, { params }) {
       const r = await upd({ watermark: style });
       if (r.error) return fail(/column/.test(r.error.message) ? 'Watermark choice needs the latest database update.' : 'Could not change the watermark.', 500);
       const use = style || venue.venue_watermark || 'center';
-      const { data: list } = await db().from('photos').select('id, display_path, preview_path').eq('session_id', session.id);
+      const { data: list } = await db().from('photos').select('id, display_path, preview_path, watermark').eq('session_id', session.id).is('watermark', null);
       let logo = null;
       if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
       let redone = 0;
@@ -111,6 +112,41 @@ async function post_(req, { params }) {
         } catch {}
       }
       return json({ ok: true, redone, total: (list || []).length });
+    }
+    case 'photos': {
+      // Settings for one photo or a selected group: watermark, free or charged, shown or hidden.
+      const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 300) : [];
+      if (!ids.length) return fail('Pick at least one photo.');
+      const { data: list } = await db().from('photos').select('id, display_path, preview_path, watermark').eq('session_id', session.id).in('id', ids);
+      if (!list?.length) return fail('Those photos are not in this session.', 404);
+      const row = {};
+      if (b.price === 'free') row.comp = true;
+      if (b.price === 'charge') row.comp = false;
+      if (b.show === 'hide') row.hidden = true;
+      if (b.show === 'show') row.hidden = false;
+      let look;
+      if (b.watermark === 'session') look = null;
+      else if (b.watermark) look = watermarkId(b.watermark);
+      if (look !== undefined) row.watermark = look;
+      if (Object.keys(row).length) {
+        const r = await db().from('photos').update(row).eq('session_id', session.id).in('id', list.map((p) => p.id));
+        if (r.error) return fail(/column/.test(r.error.message) ? 'Photo settings need the latest database update.' : 'Could not save those settings.', 500);
+      }
+      let redone = 0;
+      if (look !== undefined) {
+        const style = look || venue.watermark || 'center';
+        let logo = null;
+        if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
+        for (const p of list) {
+          try {
+            const pv = await previewFrom(await download(p.display_path), logo, { style, venue: venue.name });
+            const up = await store().upload(p.preview_path, pv, { contentType: 'image/jpeg', upsert: true });
+            if (!up.error) redone++;
+          } catch {}
+        }
+      }
+      await logEvent('photo_settings', { sessionId: session.id, photographerId: me.id, count: list.length, ...row });
+      return json({ ok: true, count: list.length, redone });
     }
     case 'comp': {
       // Give one photo away free (or take that back, if nobody has paid for it).

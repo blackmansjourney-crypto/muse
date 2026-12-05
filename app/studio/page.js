@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supa, studio, money } from '@/lib/client';
 import { Powered, QR, usePoll, HowTo, WatermarkPicker } from '@/components/ui';
+import { WaitingList } from '@/components/studio';
 
 export default function Studio() {
   const [auth, setAuth] = useState('loading'); // loading | out | in | denied
@@ -104,7 +105,7 @@ function Dash({ denied, isDenied, why }) {
       <main className="screen">
         <div className="grow" />
         <h2 className="display">Almost<br /><em>in.</em></h2>
-        <p className="soft">{why || 'Your request is in. You will get an email when your studio is switched on.'}</p>
+        <p className="soft">{why || 'You’re on the list. We’ll email you the minute your studio is switched on.'}</p>
         <button className="btn2" onClick={() => supa().auth.signOut()}>Sign out</button>
         <div className="grow" />
       </main>
@@ -138,6 +139,10 @@ function Dash({ denied, isDenied, why }) {
           {!d.ready.payments ? 'Payments are off until the Stripe key is added in Vercel.' : ''}
         </div>
       )}
+      <WaitingList
+        rows={d.sessions.filter((r) => r.tonight && !r.photos && r.status !== 'closed' && r.status !== 'revoked').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
+        go={(id) => router.push('/studio/s/' + id + '?upload=1')}
+      />
       {d.venues.length ? (
         <button className="btn" onClick={() => setCreating(true)}>New session</button>
       ) : (

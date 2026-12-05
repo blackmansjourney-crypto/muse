@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
 import { QR, usePoll, Thread, HowTo, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
+import { QRPanel, PhotoSettings } from '@/components/studio';
 import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
 const FLAG = { soft: 'Soft', dark: 'Dark', bright: 'Blown' };
@@ -15,7 +16,12 @@ export default function SessionPage() {
   const [err, setErr] = useState('');
   const [queue, setQueue] = useState([]);
   const [showQR, setShowQR] = useState(false);
-  const [skipQR, setSkipQR] = useState(false);
+  const [skipQR, setSkipQR] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('upload'));
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState(() => new Set());
+  const [settingsFor, setSettingsFor] = useState(null);
+  const [setBusy, setSetBusy] = useState('');
+  const fileRef = useRef(null);
   const [pricing, setPricing] = useState(null);
   const [wm, setWm] = useState(null);
   const [wmBusy, setWmBusy] = useState('');
@@ -159,23 +165,27 @@ export default function SessionPage() {
   const selected = d.photos.find((p) => p.id === sel);
   const needsQR = (!s.consented && !skipQR) || showQR;
 
+  const fileInput = <input ref={fileRef} type="file" accept="image/jpeg,image/png" multiple hidden onChange={pick} />;
   if (needsQR) {
     return (
-      <main className="screen cream">
-        <div className="row cap"><button className="link cap" style={{ color: 'var(--ink)' }} onClick={() => (s.consented ? setShowQR(false) : router.push('/studio'))}>← {s.consented ? 'Session' : 'Studio'}</button><span>No. {s.code}</span></div>
-        <div className="grow" />
-        <h1 className="display in" style={{ fontSize: 48 }}>{s.source === 'photographer' && s.name ? <>{guest},<br /><em>scan this.</em></> : <>Scan<br /><em>for your photos.</em></>}</h1>
-        <QR value={s.link} label="Guest gallery code" />
-        <div className="note" style={{ textAlign: 'center', color: '#4a453d' }}>{s.consented ? 'They have said yes. This opens their gallery.' : 'This screen moves on by itself once they say yes.'}</div>
-        <div className="grow" />
-        <button className="btn" onClick={() => { setShowQR(false); setSkipQR(true); }}>{s.consented ? 'Back to their photos' : 'Start shooting · add photos'}</button>
-        {!s.consented && <div className="note" style={{ textAlign: 'center', color: '#4a453d' }}>You can upload now. Their photos wait for them and appear the moment they say yes.</div>}
-        {!s.consented && <button className="link cap" style={{ color: '#4a453d', alignSelf: 'center' }} onClick={() => window.confirm('Cancel this session?') && act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}>Cancel this session</button>}
-      </main>
+      <>
+        {fileInput}
+        <QRPanel
+          name={s.name}
+          source={s.source}
+          consented={s.consented}
+          link={s.link}
+          onBack={() => (s.consented ? setShowQR(false) : router.push('/studio'))}
+          onUpload={() => { fileRef.current?.click(); setShowQR(false); setSkipQR(true); }}
+          onCancel={() => window.confirm('Cancel this guest? Their code stops working.') && act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}
+        />
+      </>
     );
   }
 
   return (
+    <>
+    {fileInput}
     <main className="screen" style={{ gap: 16 }}>
       <div className="row">
         <button className="link cap" onClick={() => router.push('/studio')}>← Studio</button>
@@ -235,10 +245,7 @@ export default function SessionPage() {
       {s.line === 'queued' && <button className="btn goldbtn" onClick={() => act({ action: 'call_up' })}>Call them up · &ldquo;You&rsquo;re up&rdquo;</button>}
       {s.line === 'up' && <button className="btn2" onClick={() => act({ action: 'line_done' })}>They are with me · clear from line</button>}
 
-      <label className="btn" style={{ cursor: 'pointer' }}>
-        Add photos
-        <input type="file" accept="image/jpeg,image/png" multiple hidden onChange={pick} />
-      </label>
+      <button className="btn" onClick={() => fileRef.current?.click()}>Add photos for {guest}</button>
       {queue.length > 0 && (
         <div className="list">
           {queue.map((q) => (
@@ -251,12 +258,28 @@ export default function SessionPage() {
       )}
       {err && <div className="err">{err}</div>}
 
+      {d.photos.length > 0 && (
+        <div className="row">
+          <span className="cap dim">{d.photos.length} photo{d.photos.length === 1 ? '' : 's'}</span>
+          {picking ? (
+            <span className="row" style={{ gap: 14 }}>
+              <button className="link cap dim" onClick={() => setPicked(new Set(picked.size === d.photos.length ? [] : d.photos.map((p) => p.id)))}>{picked.size === d.photos.length ? 'None' : 'All'}</button>
+              <button className="link cap gold" disabled={!picked.size} onClick={() => setSettingsFor([...picked])}>Settings · {picked.size}</button>
+              <button className="link cap dim" onClick={() => { setPicking(false); setPicked(new Set()); }}>Done</button>
+            </span>
+          ) : (
+            <button className="link cap gold" onClick={() => { setPicking(true); setSel(null); }}>Select</button>
+          )}
+        </div>
+      )}
       {d.photos.length ? (
         <div className="thumbs">
           {d.photos.map((p) => (
-            <button key={p.id} className={'thumb' + (p.hidden ? ' off' : '')} onClick={() => setSel(p.id === sel ? null : p.id)} style={p.id === sel ? { outline: '1px solid var(--gold)', outlineOffset: -1 } : undefined}>
+            <button key={p.id} className={'thumb' + (p.hidden ? ' off' : '') + (picking && picked.has(p.id) ? ' picked' : '')} aria-pressed={picking ? picked.has(p.id) : undefined} onClick={() => { if (picking) { const n = new Set(picked); n.has(p.id) ? n.delete(p.id) : n.add(p.id); setPicked(n); } else setSel(p.id === sel ? null : p.id); }} style={!picking && p.id === sel ? { outline: '1px solid var(--gold)', outlineOffset: -1 } : undefined}>
               {p.url && <img src={p.url} alt={`Photo ${p.n}`} loading="lazy" />}
               <span className="fno">{String(p.n).padStart(2, '0')}A</span>
+              {picking && <span className={'tick' + (picked.has(p.id) ? ' on' : '')} aria-hidden="true" />}
+              {p.watermark && <span className="cap wmtag">{(WATERMARK_STYLES.find((x) => x[0] === p.watermark) || ['', ''])[1]}</span>}
               {(p.top || p.hidden || p.owned || p.comp || p.similar || p.retouch === 'requested' || p.flags.length > 0) && (
                 <span className={'cap flag' + (p.top || p.owned ? ' gold' : '')}>
                   {p.hidden ? 'Hidden' : p.retouch === 'requested' ? 'Retouch due' : p.comp ? 'Free' : p.owned && d.venue.mode === 'guest_pays' ? 'Sold' : p.top ? 'Top pick' : p.similar ? 'Similar' : FLAG[p.flags[0]]}
@@ -271,6 +294,7 @@ export default function SessionPage() {
       {selected && (
         <div className="chips">
           <span className="chip" style={{ border: 0, paddingLeft: 0 }}>No. {selected.n}{selected.similar ? ' · looks like another frame' : ''}{selected.flags.length ? ' · ' + selected.flags.map((f) => FLAG[f]).join(', ') : ''}</span>
+          <button className="chip on" onClick={() => setSettingsFor([selected.id])}>Settings</button>
           <button className="chip" onClick={() => act({ action: 'hide', photoId: selected.id, hidden: !selected.hidden })}>{selected.hidden ? 'Show to guest' : 'Hide from guest'}</button>
           {selected.retouch === 'requested' && <label className="chip on" style={{ cursor: 'pointer' }}>Upload retouch<input type="file" accept="image/jpeg,image/png" hidden onChange={(e) => retouch(selected.id, e)} /></label>}
           {d.venue.mode === 'guest_pays' && (selected.comp || !selected.owned) && <button className={'chip' + (selected.comp ? ' on' : '')} onClick={() => act({ action: 'comp', photoId: selected.id, comp: !selected.comp })}>{selected.comp ? 'Free · tap to charge' : 'Make this one free'}</button>}
@@ -278,6 +302,23 @@ export default function SessionPage() {
         </div>
       )}
 
+      {settingsFor && (
+        <PhotoSettings
+          count={settingsFor.length}
+          current={settingsFor.length === 1 ? d.photos.find((p) => p.id === settingsFor[0]) : null}
+          guestDefault={d.venue.watermark}
+          pays={d.venue.mode === 'guest_pays'}
+          busy={setBusy}
+          onClose={() => setSettingsFor(null)}
+          onApply={async (c) => {
+            setSetBusy(c.watermark ? 'Redoing previews' : 'Saving');
+            const ok = await act({ action: 'photos', ids: settingsFor, ...c });
+            links.current.clear();
+            setSetBusy('');
+            if (ok) { setSettingsFor(null); setPicking(false); setPicked(new Set()); load(); }
+          }}
+        />
+      )}
       <div className="hair" />
       <div className="chips">
         {sms && <a className="chip on" href={sms}>Text {guest} the link</a>}
@@ -304,5 +345,6 @@ export default function SessionPage() {
         <button className="link cap gold" style={{ paddingBottom: 6 }}>Send</button>
       </form>
     </main>
+    </>
   );
 }
