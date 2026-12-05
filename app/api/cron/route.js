@@ -110,14 +110,15 @@ async function get_(req) {
     const ids = list.map((s) => s.id);
     const [{ data: me }, { data: paid }, { data: withPhotos }] = await Promise.all([
       db().from('photographers').select('email').eq('id', owner).single(),
-      db().from('purchases').select('session_id, amount').in('session_id', ids).eq('status', 'paid'),
+      db().from('purchases').select('session_id, amount, tip, package').in('session_id', ids).eq('status', 'paid'),
       db().from('photos').select('session_id').in('session_id', ids),
     ]);
     const opted = list.filter((s) => s.consent_at).length;
     const delivered = new Set((withPhotos || []).map((p) => p.session_id)).size;
     const noPhotos = list.filter((s) => s.consent_at && !(withPhotos || []).some((p) => p.session_id === s.id)).length;
-    const buyers = new Set((paid || []).map((p) => p.session_id)).size;
+    const buyers = new Set((paid || []).filter((p) => p.package !== 'tip').map((p) => p.session_id)).size;
     const revenue = (paid || []).reduce((a, p) => a + p.amount, 0);
+    const tips = (paid || []).reduce((a, p) => a + (p.tip || 0), 0);
     const rate = opted ? Math.round((buyers / opted) * 100) : 0;
     const avg = buyers ? (revenue / buyers / 100).toFixed(2) : '0.00';
     const sent = await sendEmail({
@@ -126,7 +127,7 @@ async function get_(req) {
       heading: 'Last night.',
       lines: [
         `${opted} guests said yes. ${delivered} got photos. ${buyers} bought.`,
-        `Buy rate ${rate}% (target 25%). Average order $${avg} (target $15). Total $${(revenue / 100).toFixed(2)}.`,
+        `Buy rate ${rate}% (target 25%). Average order $${avg} (target $15). Total $${(revenue / 100).toFixed(2)}${tips ? `, plus $${(tips / 100).toFixed(2)} in tips` : ''}.`,
         ...(noPhotos ? [`${noPhotos} ${noPhotos === 1 ? 'guest said yes but has' : 'guests said yes but have'} no photos yet. They are at the top of your studio under Waiting for photos.`] : []),
       ],
       button: 'Open studio',

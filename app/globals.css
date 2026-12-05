@@ -252,3 +252,7 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 @keyframes slowpush { from { transform: scale(1.04); } to { transform: scale(1); } }
 .slidecap { position: absolute; top: 76px; left: 28px; color: var(--cream); opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .slide.on { animation: none; } }
+
+/* Tips */
+.tipchips { display: flex; flex-direction: column; gap: 8px; }
+.tipbox { display: flex; flex-direction: column; gap: 12px; }

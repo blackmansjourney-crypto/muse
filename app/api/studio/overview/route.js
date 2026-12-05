@@ -26,7 +26,7 @@ async function get_(req) {
     await refundStale(ids);
     const r = await Promise.all([
       db().from('photos').select('session_id').in('session_id', ids),
-      db().from('purchases').select('session_id, amount, status, package').in('session_id', ids).in('status', ['paid', 'refunded']),
+      db().from('purchases').select('session_id, amount, tip, status, package').in('session_id', ids).in('status', ['paid', 'refunded']),
       db().from('messages').select('session_id, sender, created_at').in('session_id', ids).order('created_at', { ascending: false }).limit(600),
     ]);
     photos = r[0].data || [];
@@ -35,7 +35,7 @@ async function get_(req) {
   }
   const count = {}, paid = {}, last = {};
   for (const p of photos) count[p.session_id] = (count[p.session_id] || 0) + 1;
-  for (const p of purchases) if (p.status === 'paid') paid[p.session_id] = (paid[p.session_id] || 0) + p.amount;
+  for (const p of purchases) if (p.status === 'paid') paid[p.session_id] = (paid[p.session_id] || 0) + p.amount + (p.tip || 0);
   for (const m of messages) if (!last[m.session_id]) last[m.session_id] = m.sender;
   const vname = Object.fromEntries((venues || []).map((v) => [v.id, v.name]));
   const since = Date.now() - 16 * 3600000;

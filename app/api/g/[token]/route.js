@@ -5,7 +5,7 @@ import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
 import { nightLabel } from '@/lib/stamp';
 import { beaconFor } from '@/lib/beacon';
-import { CONSENT_VERSION } from '@/lib/rules';
+import { CONSENT_VERSION, cleanTip, TIP_PRESETS } from '@/lib/rules';
 import { guard, logEvent } from '@/lib/log';
 import { smsOn } from '@/lib/sms';
 
@@ -108,6 +108,7 @@ async function get_(req, { params }) {
       h: p.height,
       retouch: p.retouch || null,
     })),
+    tips: { presets: TIP_PRESETS, given: (purchases || []).filter((p) => p.status === 'paid').reduce((a, p) => a + (p.tip || 0), 0) },
     comped: ent.comped,
     hasAll: ent.hasAll,
     credits: ent.credits,
@@ -225,6 +226,16 @@ async function post_(req, { params }) {
     return json({ url: out.url });
   }
 
+  if (b.action === 'tip') {
+    // A tip on its own: after they have bought, or when the venue covers the photos.
+    const tip = cleanTip(b.tip);
+    if (!tip) return fail('Pick a tip amount.');
+    if (!session.consent_at || !(photos || []).length) return fail('Tips open once your photos arrive.');
+    const out = await startCheckout({ session, venue, pkg: 'tip', amount: 0, photoIds: [], prepaid: false, base: appUrl(req), tip });
+    if (out.error) return fail(out.error, 502);
+    return json({ url: out.url });
+  }
+
   if (b.action === 'checkout') {
     if (ent.hasAll) return fail('Everything is already yours.');
     const pkg = b.package === 'all' || !picked.length ? 'all' : packageFor(picked.length);
@@ -236,6 +247,7 @@ async function post_(req, { params }) {
       photoIds: pkg === 'all' ? [] : picked,
       prepaid: false,
       base: appUrl(req),
+      tip: cleanTip(b.tip),
     });
     if (out.error) return fail(out.error, 502);
     return json({ url: out.url });

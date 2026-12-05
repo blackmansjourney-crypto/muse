@@ -159,6 +159,7 @@ export default function SessionPage() {
   const s = d.session;
   const guest = first(s.name) || 'Guest';
   const paidTotal = d.purchases.filter((p) => p.status === 'paid').reduce((a, p) => a + p.amount, 0);
+  const tipTotal = d.purchases.filter((p) => p.status === 'paid').reduce((a, p) => a + (p.tip || 0), 0);
   const paid = d.purchases.some((p) => p.status === 'paid');
   const ios = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
   const note = `${s.name ? first(s.name) + ', your' : 'Your'} photos from ${d.venue.name} are ready. Private link, up for 7 days: ${s.link}`;
@@ -197,7 +198,8 @@ export default function SessionPage() {
         <div><div className="cap dim">{d.venue.name} · No. {s.code}</div><h2 className="display" style={{ fontSize: 40, marginTop: 6 }}>{s.name || 'Guest'}</h2></div>
         <div style={{ textAlign: 'right' }}>
           <div className="cap dim">{paid ? 'Paid' : d.venue.mode === 'guest_pays' ? 'Not yet' : 'Comped'}</div>
-          <div className={'num' + (paid ? ' gold' : ' dim')} style={{ fontSize: 30 }}>{paid ? (paidTotal ? money(paidTotal) : 'Gift') : '—'}</div>
+          <div className={'num' + (paid ? ' gold' : ' dim')} style={{ fontSize: 30 }}>{paid ? (paidTotal ? money(paidTotal) : tipTotal ? '' : 'Gift') : '—'}</div>
+          {tipTotal > 0 && <div className="cap gold">+ {money(tipTotal)} tip</div>}
         </div>
       </div>
       <ViewToggle value={view} onChange={setView} guest={guest} />

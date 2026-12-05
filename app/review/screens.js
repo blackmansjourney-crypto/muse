@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { QRPanel, WaitingList, PhotoSettings, FindGuest, GuestNotes, ViewToggle } from '@/components/studio';
 import { Reveal } from '@/components/reveal';
 import { VenueSlides } from '@/components/slides';
+import { TipChips, TipBox } from '@/components/tips';
 
 const now = Date.now();
 const iso = (min) => new Date(now - min * 60000).toISOString();
@@ -24,6 +25,7 @@ export default function Screens() {
   useEffect(() => setView(new URLSearchParams(window.location.search).get('s')), []);
   const [picked, setPicked] = useState(new Set([0, 2, 3]));
   const [tog, setTog] = useState('me');
+  const [tip, setTip] = useState(500);
   if (view === 'qr') return <QRPanel name="Maya Brooks" source="photographer" consented={false} code="KM48" link="https://muse.atcheofficial.com/g/sample" onUpload={() => {}} onBack={() => {}} onCancel={() => {}} />;
   if (view === 'reveal') return <Reveal photo={{ url: '/demo/publicbar.jpg' }} count={6} venue={{ name: 'Public Bar Live' }} who="Xavier" enter={() => {}} />;
   if (view === 'home') {
@@ -41,6 +43,21 @@ export default function Screens() {
         <WaitingList rows={WAITING} go={() => {}} />
         <button className="btn">New session</button>
         <button className="btn2">Auto-sort a whole roll</button>
+        <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
+      </main>
+    );
+  }
+  if (view === 'tips') {
+    return (
+      <main className="screen" style={{ gap: 16 }}>
+        <div className="cap dim">Checkout · picking photos</div>
+        <div className="row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}><span className="cap soft">Any three</span><span className="num gold">$18</span></div>
+        <div className="note">A third photo is already included in this price.</div>
+        <TipChips who="Xavier" tip={tip} setTip={setTip} />
+        <button className="btn">Pay ${(18 + tip / 100).toFixed(0)} · Apple Pay or card</button>
+        <div className="hair" />
+        <div className="cap dim">After they own them, or when the venue covers it</div>
+        <TipBox who="Xavier" tips={{ given: 0 }} tip={tip} setTip={setTip} send={() => {}} />
         <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
       </main>
     );
@@ -112,7 +129,7 @@ export default function Screens() {
   return (
     <main className="screen" style={{ gap: 14 }}>
       <h2 className="display">Design <em>review.</em></h2>
-      {['landing', 'qr', 'find', 'guest', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
+      {['tips', 'landing', 'qr', 'find', 'guest', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
     </main>
   );
 }

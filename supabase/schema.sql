@@ -176,3 +176,8 @@ alter table sessions add column if not exists nudge_sent_at timestamptz;
 alter table photographers add column if not exists work_url text;
 -- Up to six preview photos per venue, shown on the home page and the venue's sign-up page.
 alter table venues add column if not exists preview_paths text[] not null default '{}';
+
+-- Tips for the photographer: added at checkout or on their own (package 'tip'). Tips never carry the platform fee.
+alter table purchases add column if not exists tip integer not null default 0 check (tip >= 0 and tip <= 100000);
+alter table purchases drop constraint if exists purchases_package_check;
+alter table purchases add constraint purchases_package_check check (package = any (array['one','three','all','retouch','tip']));

@@ -6,6 +6,7 @@ import { call, money, first } from '@/lib/client';
 import { Powered, usePoll, Thread, QR, Legal } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
 import { Reveal } from '@/components/reveal';
+import { TipChips, TipBox } from '@/components/tips';
 
 const KEEP_MS = 8 * 60 * 1000;
 // ?peek=1 is the photographer looking at this page from the studio: same page, nothing saved, no buttons work.
@@ -21,6 +22,7 @@ export default function GuestPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [justPaid, setJustPaid] = useState(false);
+  const [tip, setTip] = useState(0);
   const [revealed, setRevealed] = useState(true);
   useEffect(() => { try { setRevealed(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
   const links = useRef(new Map());
@@ -266,6 +268,7 @@ export default function GuestPage() {
       {allMine ? (
         <div className="col">
           <div className="note">Tap any photo to save it at full quality. New photos from tonight will appear here too.</div>
+          <TipBox who={who} tips={data.tips} tip={tip} setTip={setTip} busy={busy} send={() => act({ action: 'tip', tip })} />
           <Powered />
         </div>
       ) : data.credits > 0 ? (
@@ -285,8 +288,9 @@ export default function GuestPage() {
             <span className="num gold">{money(offer.price)}</span>
           </div>
           <div className="note">{offer.hint}</div>
-          <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: chosen, package: n === 0 || n > 3 ? 'all' : undefined })}>
-            {busy ? 'Opening checkout' : 'Pay · Apple Pay or card'}
+          <TipChips who={who} presets={data.tips?.presets} tip={tip} setTip={setTip} />
+          <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: chosen, package: n === 0 || n > 3 ? 'all' : undefined, tip })}>
+            {busy ? 'Opening checkout' : `Pay ${money(offer.price + tip)} · Apple Pay or card`}
           </button>
         </div>
       )}

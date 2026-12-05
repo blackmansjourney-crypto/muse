@@ -66,7 +66,7 @@ async function get_(req, { params }) {
       comp: !!p.comp,
       watermark: p.watermark || null,
     })),
-    purchases: (purchases || []).map((p) => ({ id: p.id, package: p.package, amount: p.amount, status: p.status, prepaid: p.prepaid })),
+    purchases: (purchases || []).map((p) => ({ id: p.id, package: p.package, amount: p.amount, tip: p.tip || 0, status: p.status, prepaid: p.prepaid })),
     messages: messages || [],
   });
 }
