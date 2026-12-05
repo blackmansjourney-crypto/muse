@@ -134,3 +134,27 @@ test('typed text is trimmed, capped, and empty becomes nothing', () => {
   assert.equal(clean(42), null);
   assert.equal(clean(undefined), null);
 });
+
+import { withSession, withComps } from '../../lib/rules.js';
+
+test('a session can override the venue price for one guest', () => {
+  const venue = { pricing_mode: 'guest_pays', price_one: 800, price_three: 1800, price_all: 3500 };
+  assert.equal(withSession(venue, {}).price_one, 800);
+  assert.equal(withSession(venue, {}).custom, false);
+  const custom = withSession(venue, { pricing_mode: 'guest_pays', price_one: 500, price_three: null, price_all: 2000 });
+  assert.equal(custom.price_one, 500);
+  assert.equal(custom.price_three, 1800, 'a blank price keeps the venue price');
+  assert.equal(custom.price_all, 2000);
+  assert.equal(custom.custom, true);
+  const free = withSession(venue, { pricing_mode: 'venue_comps' });
+  assert.equal(free.pricing_mode, 'venue_comps');
+  assert.equal(free.venue_pricing_mode, 'guest_pays');
+  assert.equal(withSession(venue, { pricing_mode: 'nonsense' }).pricing_mode, 'guest_pays');
+});
+
+test('a photo given away free counts as owned', () => {
+  const ent = withComps(entitlement({ pricing_mode: 'guest_pays' }, []), [{ id: 'a', comp: true }, { id: 'b', comp: false }]);
+  assert.ok(ent.unlocked.has('a'));
+  assert.ok(!ent.unlocked.has('b'));
+  assert.equal(ent.hasAll, false);
+});

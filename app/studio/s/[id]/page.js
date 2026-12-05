@@ -15,6 +15,8 @@ export default function SessionPage() {
   const [err, setErr] = useState('');
   const [queue, setQueue] = useState([]);
   const [showQR, setShowQR] = useState(false);
+  const [skipQR, setSkipQR] = useState(false);
+  const [pricing, setPricing] = useState(null);
   const [sel, setSel] = useState(null);
   const [text, setText] = useState('');
   const [more, setMore] = useState(false);
@@ -153,7 +155,7 @@ export default function SessionPage() {
   const note = `${s.name ? first(s.name) + ', your' : 'Your'} photos from ${d.venue.name} are ready. Private link, up for 7 days: ${s.link}`;
   const sms = s.phone ? `sms:${s.phone}${ios ? '&' : '?'}body=${encodeURIComponent(note)}` : null;
   const selected = d.photos.find((p) => p.id === sel);
-  const needsQR = !s.consented || showQR;
+  const needsQR = (!s.consented && !skipQR) || showQR;
 
   if (needsQR) {
     return (
@@ -164,7 +166,9 @@ export default function SessionPage() {
         <QR value={s.link} label="Guest gallery code" />
         <div className="note" style={{ textAlign: 'center', color: '#4a453d' }}>{s.consented ? 'They have said yes. This opens their gallery.' : 'This screen moves on by itself once they say yes.'}</div>
         <div className="grow" />
-        {!s.consented && <button className="btn" onClick={() => act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}>Cancel this session</button>}
+        <button className="btn" onClick={() => { setShowQR(false); setSkipQR(true); }}>{s.consented ? 'Back to their photos' : 'Start shooting · add photos'}</button>
+        {!s.consented && <div className="note" style={{ textAlign: 'center', color: '#4a453d' }}>You can upload now. Their photos wait for them and appear the moment they say yes.</div>}
+        {!s.consented && <button className="link cap" style={{ color: '#4a453d', alignSelf: 'center' }} onClick={() => window.confirm('Cancel this session?') && act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}>Cancel this session</button>}
       </main>
     );
   }
@@ -182,6 +186,38 @@ export default function SessionPage() {
           <div className={'num' + (paid ? ' gold' : ' dim')} style={{ fontSize: 30 }}>{paid ? (paidTotal ? money(paidTotal) : 'Gift') : '—'}</div>
         </div>
       </div>
+      {!s.consented && (
+        <button className="banner" onClick={() => setShowQR(true)}>
+          <span className="cap gold">Waiting for them to say yes</span>
+          <span className="note">Upload away. Photos appear on their phone once they scan and agree. Tap to show their code.</span>
+        </button>
+      )}
+      <button className="pricebar" onClick={() => setPricing(pricing ? null : { mode: d.venue.custom ? d.venue.mode : 'venue', one: d.venue.prices.one / 100, three: d.venue.prices.three / 100, all: d.venue.prices.all / 100 })}>
+        <span className="cap dim">This guest pays</span>
+        <span className="cap">{d.venue.mode !== 'guest_pays' ? 'Nothing · on the house' : `${money(d.venue.prices.one)} · ${money(d.venue.prices.three)} · ${money(d.venue.prices.all)}`}{d.venue.custom ? ' · custom' : ''}</span>
+        <span className="cap gold">{pricing ? 'Close' : 'Change'}</span>
+      </button>
+      {pricing && (
+        <div className="pricepanel">
+          <div className="seg">
+            {[['venue', 'Venue price'], ['guest_pays', 'Custom'], ['venue_comps', 'Free']].map(([k, label]) => (
+              <button key={k} className={'cap' + (pricing.mode === k ? ' on' : '')} onClick={() => setPricing({ ...pricing, mode: k })}>{label}</button>
+            ))}
+          </div>
+          {pricing.mode === 'guest_pays' && (
+            <div className="grid3">
+              {[['one', 'One'], ['three', 'Any three'], ['all', 'Whole night']].map(([k, label]) => (
+                <div className="field" key={k}>
+                  <label className="cap" htmlFor={'p' + k}>{label}</label>
+                  <input id={'p' + k} type="number" inputMode="decimal" min="0" step="1" value={pricing[k]} onChange={(e) => setPricing({ ...pricing, [k]: e.target.value })} />
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="note">{pricing.mode === 'venue' ? `Back to ${d.venue.name}'s prices.` : pricing.mode === 'venue_comps' ? 'Every photo of this guest is free. Nothing to pay.' : 'Only this guest. Dollars. The venue stays as it is.'}</div>
+          <button className="btn2" onClick={() => act({ action: 'pricing', mode: pricing.mode, price_one: Math.round(pricing.one * 100), price_three: Math.round(pricing.three * 100), price_all: Math.round(pricing.all * 100) }).then((ok) => ok && setPricing(null))}>Save for this guest</button>
+        </div>
+      )}
       {s.line === 'queued' && <button className="btn goldbtn" onClick={() => act({ action: 'call_up' })}>Call them up · &ldquo;You&rsquo;re up&rdquo;</button>}
       {s.line === 'up' && <button className="btn2" onClick={() => act({ action: 'line_done' })}>They are with me · clear from line</button>}
 
@@ -206,9 +242,10 @@ export default function SessionPage() {
           {d.photos.map((p) => (
             <button key={p.id} className={'thumb' + (p.hidden ? ' off' : '')} onClick={() => setSel(p.id === sel ? null : p.id)} style={p.id === sel ? { outline: '1px solid var(--gold)', outlineOffset: -1 } : undefined}>
               {p.url && <img src={p.url} alt={`Photo ${p.n}`} loading="lazy" />}
-              {(p.top || p.hidden || p.owned || p.similar || p.retouch === 'requested' || p.flags.length > 0) && (
+              <span className="fno">{String(p.n).padStart(2, '0')}A</span>
+              {(p.top || p.hidden || p.owned || p.comp || p.similar || p.retouch === 'requested' || p.flags.length > 0) && (
                 <span className={'cap flag' + (p.top || p.owned ? ' gold' : '')}>
-                  {p.hidden ? 'Hidden' : p.retouch === 'requested' ? 'Retouch due' : p.owned && d.venue.mode === 'guest_pays' ? 'Sold' : p.top ? 'Top pick' : p.similar ? 'Similar' : FLAG[p.flags[0]]}
+                  {p.hidden ? 'Hidden' : p.retouch === 'requested' ? 'Retouch due' : p.comp ? 'Free' : p.owned && d.venue.mode === 'guest_pays' ? 'Sold' : p.top ? 'Top pick' : p.similar ? 'Similar' : FLAG[p.flags[0]]}
                 </span>
               )}
             </button>
@@ -222,6 +259,7 @@ export default function SessionPage() {
           <span className="chip" style={{ border: 0, paddingLeft: 0 }}>No. {selected.n}{selected.similar ? ' · looks like another frame' : ''}{selected.flags.length ? ' · ' + selected.flags.map((f) => FLAG[f]).join(', ') : ''}</span>
           <button className="chip" onClick={() => act({ action: 'hide', photoId: selected.id, hidden: !selected.hidden })}>{selected.hidden ? 'Show to guest' : 'Hide from guest'}</button>
           {selected.retouch === 'requested' && <label className="chip on" style={{ cursor: 'pointer' }}>Upload retouch<input type="file" accept="image/jpeg,image/png" hidden onChange={(e) => retouch(selected.id, e)} /></label>}
+          {d.venue.mode === 'guest_pays' && (selected.comp || !selected.owned) && <button className={'chip' + (selected.comp ? ' on' : '')} onClick={() => act({ action: 'comp', photoId: selected.id, comp: !selected.comp })}>{selected.comp ? 'Free · tap to charge' : 'Make this one free'}</button>}
           {!selected.owned && <button className="chip warn" onClick={() => act({ action: 'delete_photo', photoId: selected.id }).then(() => setSel(null))}>Delete</button>}
         </div>
       )}

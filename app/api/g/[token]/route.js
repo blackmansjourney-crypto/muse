@@ -1,5 +1,5 @@
 import { db, store, json, fail, body, appUrl, clean, cleanPhone, cleanEmail, signMany, download } from '@/lib/server';
-import { entitlement, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, CAP, GALLERY_DAYS } from '@/lib/core';
+import { entitlement, withSession, withComps, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, CAP, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout, confirmCheckout } from '@/lib/pay';
 import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
@@ -21,7 +21,7 @@ async function load(token) {
     db().from('venues').select('*').eq('id', session.venue_id).single(),
     db().from('photographers').select('display_name').eq('id', session.photographer_id).single(),
   ]);
-  return { session, venue, photographer: photographer || { display_name: 'Your photographer' } };
+  return { session, venue: withSession(venue, session), photographer: photographer || { display_name: 'Your photographer' } };
 }
 
 function gate(session) {
@@ -44,7 +44,7 @@ async function get_(req, { params }) {
     db().from('purchases').select('*').eq('session_id', session.id),
     db().from('messages').select('id, sender, body, created_at').eq('session_id', session.id).order('created_at', { ascending: true }).limit(200),
   ]);
-  const ent = entitlement(venue, purchases || []);
+  const ent = withComps(entitlement(venue, purchases || []), photosRaw);
   const { list, topId } = ordered(photosRaw || []);
   const owns = (p) => ent.hasAll || ent.unlocked.has(p.id);
   const paths = [];
@@ -210,7 +210,7 @@ async function post_(req, { params }) {
 
   const { data: photos } = await db().from('photos').select('*').eq('session_id', session.id).eq('hidden', false);
   const { data: purchases } = await db().from('purchases').select('*').eq('session_id', session.id);
-  const ent = entitlement(venue, purchases || []);
+  const ent = withComps(entitlement(venue, purchases || []), photos);
   const valid = new Set((photos || []).map((p) => p.id));
   const picked = [...new Set(Array.isArray(b.photoIds) ? b.photoIds : [])].filter((id) => valid.has(id) && !ent.unlocked.has(id));
 

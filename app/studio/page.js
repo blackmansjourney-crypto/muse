@@ -124,7 +124,8 @@ function Dash({ denied, isDenied, why }) {
         <div><div className="cap">Muse · Studio</div><Powered /></div>
         <span className="row" style={{ gap: 16 }}><HowTo page="studio" /><button className="link cap dim" onClick={() => supa().auth.signOut()}>Sign out</button></span>
       </div>
-      <h2 className="display" style={{ fontSize: 44 }}>Tonight</h2>
+      <h2 className="display signed" style={{ fontSize: 44 }}>{greet().head}</h2>
+      <div className="kicker">{greet().line(d.me.name)}</div>
       <div className="grid2">
         <div><div className="cap dim">Open</div><div className="num">{s.open}</div></div>
         <div><div className="cap dim">Delivered</div><div className="num">{s.delivered}</div></div>
@@ -162,6 +163,16 @@ function Dash({ denied, isDenied, why }) {
   );
 }
 
+// A line that changes with the hour, so the studio feels like it knows what night it is.
+function greet() {
+  const h = new Date().getHours();
+  const first = (n) => String(n || '').split(' ')[0];
+  if (h >= 18 || h < 1) return { head: 'Tonight', line: (n) => `Doors are open${n ? ', ' + first(n) : ''}. Go catch someone.` };
+  if (h >= 1 && h < 5) return { head: 'Late', line: (n) => 'Last call is when the best frames happen.' };
+  if (h >= 5 && h < 12) return { head: 'Morning', line: (n) => 'Last night is still selling. Check who bought.' };
+  return { head: 'Today', line: (n) => `Set the venue, charge the batteries${n ? ', ' + first(n) : ''}.` };
+}
+
 function SessionList({ rows, empty, go }) {
   if (!rows.length) return empty ? <div className="note">{empty}</div> : null;
   return (
@@ -193,6 +204,7 @@ function NewSession({ venues, back, done }) {
   });
   const [mode, setMode] = useState(null);
   const [f, setF] = useState({ name: '', phone: '', email: '' });
+  const [price, setPrice] = useState('venue');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const make = async (m) => {
@@ -202,7 +214,7 @@ function NewSession({ venues, back, done }) {
       localStorage.setItem('muse:venue', venueId);
     } catch {}
     try {
-      const r = await studio('/api/studio/sessions', { venueId, mode: m, ...f });
+      const r = await studio('/api/studio/sessions', { venueId, mode: m, ...f, ...(price === 'free' ? { pricing: 'venue_comps' } : {}) });
       done(r.id);
     } catch (e) {
       setErr(e.message);
@@ -217,6 +229,14 @@ function NewSession({ venues, back, done }) {
       <div className="field">
         <label className="cap" htmlFor="venue">Venue</label>
         <select id="venue" value={venueId} onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+      </div>
+      <div className="field">
+        <span className="cap">This guest</span>
+        <div className="seg" style={{ marginTop: 8 }}>
+          {[['venue', 'Pays venue price'], ['free', 'On the house']].map(([k, label]) => (
+            <button type="button" key={k} className={'cap' + (price === k ? ' on' : '')} onClick={() => setPrice(k)}>{label}</button>
+          ))}
+        </div>
       </div>
       {err && <div className="err">{err}</div>}
       {!mode ? (

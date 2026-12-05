@@ -153,3 +153,10 @@ create table if not exists takedowns (
 
 alter table events enable row level security;
 alter table takedowns enable row level security;
+
+-- Per-guest pricing (overrides the venue for one session) and single photos given away free.
+alter table sessions add column if not exists pricing_mode text check (pricing_mode is null or pricing_mode in ('guest_pays','venue_comps','venue_pays'));
+alter table sessions add column if not exists price_one int;
+alter table sessions add column if not exists price_three int;
+alter table sessions add column if not exists price_all int;
+alter table photos add column if not exists comp boolean not null default false;

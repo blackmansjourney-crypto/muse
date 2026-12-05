@@ -1,5 +1,6 @@
 import { db, store, json, fail, body, appUrl, clean, requirePhotographer, signMany, download } from '@/lib/server';
 import { entitlement, removeSessionFiles, ordered, GALLERY_DAYS } from '@/lib/core';
+import { withSession, withComps, PRICING_MODES } from '@/lib/rules';
 import { processPhoto, hamming } from '@/lib/photos';
 import { sendEmail } from '@/lib/email';
 import { sendSms } from '@/lib/sms';
@@ -16,7 +17,7 @@ async function own(req, params) {
   const { data: session } = await db().from('sessions').select('*').eq('id', id).eq('photographer_id', me.id).maybeSingle();
   if (!session) return { error: fail('Session not found.', 404) };
   const { data: venue } = await db().from('venues').select('*').eq('id', session.venue_id).single();
-  return { me, session, venue };
+  return { me, session, venue: withSession(venue, session) };
 }
 
 async function get_(req, { params }) {
@@ -29,7 +30,7 @@ async function get_(req, { params }) {
     db().from('messages').select('id, sender, body, created_at').eq('session_id', session.id).order('created_at', { ascending: true }).limit(200),
   ]);
   const urls = await signMany((photos || []).map((p) => p.preview_path));
-  const ent = entitlement(venue, purchases || []);
+  const ent = withComps(entitlement(venue, purchases || []), photos);
   const { topId } = ordered(photos || []);
   return json({
     me: { name: me.display_name },
@@ -49,7 +50,7 @@ async function get_(req, { params }) {
       spot: session.spot,
       look: session.look,
     },
-    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, priceRetouch: venue.price_retouch || 0 },
+    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
     photos: (photos || []).map((p, i) => ({
       id: p.id,
       n: i + 1,
@@ -61,6 +62,7 @@ async function get_(req, { params }) {
       owned: ent.hasAll || ent.unlocked.has(p.id),
       score: p.score,
       retouch: p.retouch || null,
+      comp: !!p.comp,
     })),
     purchases: (purchases || []).map((p) => ({ id: p.id, package: p.package, amount: p.amount, status: p.status, prepaid: p.prepaid })),
     messages: messages || [],
@@ -75,6 +77,28 @@ async function post_(req, { params }) {
   const upd = (row) => db().from('sessions').update(row).eq('id', session.id);
 
   switch (b.action) {
+    case 'pricing': {
+      // Change what this one guest pays without touching the venue's settings. 'venue' goes back to the venue's.
+      const cents = (v) => (v === '' || v === null || v === undefined ? null : Math.max(0, Math.min(100000, Math.round(Number(v)))));
+      const row = b.mode === 'venue'
+        ? { pricing_mode: null, price_one: null, price_three: null, price_all: null }
+        : {
+            pricing_mode: PRICING_MODES.includes(b.mode) ? b.mode : 'guest_pays',
+            price_one: cents(b.price_one),
+            price_three: cents(b.price_three),
+            price_all: cents(b.price_all),
+          };
+      const r = await upd(row);
+      if (r.error) return fail(/column/.test(r.error.message) ? 'Per-guest pricing needs the latest database update.' : 'Could not change the price.', 500);
+      await logEvent('session_pricing', { sessionId: session.id, photographerId: me.id, mode: row.pricing_mode || 'venue' });
+      return json({ ok: true });
+    }
+    case 'comp': {
+      // Give one photo away free (or take that back, if nobody has paid for it).
+      const r = await db().from('photos').update({ comp: !!b.comp }).eq('id', b.photoId).eq('session_id', session.id);
+      if (r.error) return fail(/column/.test(r.error.message) ? 'Free photos need the latest database update.' : 'Could not change that photo.', 500);
+      return json({ ok: true });
+    }
     case 'photo': {
       const key = String(b.clientKey || '');
       const path = String(b.path || '');
