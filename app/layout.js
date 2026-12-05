@@ -10,7 +10,10 @@ export const metadata = {
   description: 'Your photos from tonight. Private, and yours. Powered by ATCHÉ.',
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: 'MUSE', statusBarStyle: 'black-translucent' },
+  other: { 'color-scheme': 'dark' },
 };
+// colorScheme 'dark' tells Chrome, Samsung Internet and others that MUSE is already dark, so their
+// forced night mode does not repaint it (it turned the cream QR screen brown and the pay button muddy).
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0D0B08' };
 
 export default function RootLayout({ children }) {

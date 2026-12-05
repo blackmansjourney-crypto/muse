@@ -4,7 +4,7 @@
 // The studio pages use them, and the preview-only /review page renders them with sample data.
 
 import { useState } from 'react';
-import { QR, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
+import { QR, WatermarkPicker, WATERMARK_STYLES, useWakeLock } from '@/components/ui';
 import { findGuests } from '@/lib/rules';
 
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
@@ -19,6 +19,7 @@ const ago = (iso) => {
 // The code a guest scans. The main button takes the photographer straight to choosing photos for them.
 export function QRPanel({ name, source, consented, link, code, onUpload, onBack, onCancel }) {
   const who = firstName(name);
+  useWakeLock(true);
   return (
     <main className="screen cream qrscreen">
       <div className="row cap">

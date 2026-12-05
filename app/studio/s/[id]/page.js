@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
-import { QR, usePoll, Thread, HowTo, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
+import { QR, usePoll, Thread, HowTo, WatermarkPicker, WATERMARK_STYLES, useWakeLock } from '@/components/ui';
 import { QRPanel, PhotoSettings, GuestNotes, ViewToggle, GuestPreview } from '@/components/studio';
 import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
@@ -30,6 +30,8 @@ export default function SessionPage() {
   const [more, setMore] = useState(false);
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState('me');
+  // Keep the phone awake while photos are still uploading, so a dim screen does not stall them.
+  useWakeLock(queue.length > 0);
   const files = useRef(new Map());
   const links = useRef(new Map());
 

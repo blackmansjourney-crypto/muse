@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { stampSvg } from '@/lib/stamp';
 import { useParams } from 'next/navigation';
 import { call, money, first } from '@/lib/client';
-import { Powered, usePoll, Thread, QR, Legal } from '@/components/ui';
+import { Powered, usePoll, Thread, QR, Legal, useWakeLock } from '@/components/ui';
 import { SPOTS } from '@/lib/beacon';
 import { Reveal } from '@/components/reveal';
 import { TipChips, TipBox } from '@/components/tips';
@@ -424,6 +424,7 @@ function Consent({ session, venue, who, busy, err, act, texts }) {
 
 function Waiting({ session, venue, who, ask, act, busy, err }) {
   const queued = session.line === 'queued';
+  useWakeLock(queued);
   return (
     <main className="screen">
       <div className="row cap"><span><span className="blink" />Live</span><span>No. {session.code}</span></div>
@@ -609,6 +610,7 @@ function FindMe({ session, who, act, busy, err }) {
 }
 
 function YourTurn({ session, venue, who }) {
+  useWakeLock(true);
   const b = session.beacon;
   return (
     <main className="screen" style={{ background: b.bg, color: b.fg, maxWidth: 'none', alignItems: 'center', textAlign: 'center' }}>

@@ -14,7 +14,7 @@ export function QR({ value, label, tight }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let on = true;
-    QRCode.toDataURL(value, { margin: 0, width: 720, errorCorrectionLevel: 'M', color: { dark: '#0D0B08', light: '#EFE7D6' } })
+    QRCode.toDataURL(value, { margin: 2, width: 720, errorCorrectionLevel: 'M', color: { dark: '#0D0B08', light: '#EFE7D6' } })
       .then((u) => on && setSrc(u))
       .catch(() => {});
     return () => {
@@ -213,4 +213,27 @@ export function StudioLink() {
   return (
     <a className="studiolink cap" href="/studio" aria-label="Back to your studio">← Studio</a>
   );
+}
+
+// Keeps the phone screen on while a code is showing or a guest is waiting in line.
+// Phones that do not support it simply ignore it.
+export function useWakeLock(on = true) {
+  useEffect(() => {
+    if (!on || typeof navigator === 'undefined' || !navigator.wakeLock) return;
+    let lock = null;
+    let live = true;
+    const grab = async () => {
+      try {
+        if (document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen');
+      } catch {}
+    };
+    const back = () => { if (live && document.visibilityState === 'visible') grab(); };
+    grab();
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', back);
+      try { lock?.release(); } catch {}
+    };
+  }, [on]);
 }
