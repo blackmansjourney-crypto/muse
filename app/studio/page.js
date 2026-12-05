@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supa, studio, money } from '@/lib/client';
-import { Powered, QR, usePoll } from '@/components/ui';
+import { Powered, QR, usePoll, HowTo } from '@/components/ui';
 
 export default function Studio() {
   const [auth, setAuth] = useState('loading'); // loading | out | in | denied
@@ -83,6 +83,7 @@ function Dash({ denied, isDenied, why }) {
   const router = useRouter();
   const [d, setD] = useState(null);
   const [tab, setTab] = useState('sessions');
+  const [addVenue, setAddVenue] = useState(false);
   const [creating, setCreating] = useState(false);
   const [err, setErr] = useState('');
 
@@ -121,7 +122,7 @@ function Dash({ denied, isDenied, why }) {
     <main className="screen" style={{ gap: 18 }}>
       <div className="row">
         <div><div className="cap">Muse · Studio</div><Powered /></div>
-        <button className="link cap dim" onClick={() => supa().auth.signOut()}>Sign out</button>
+        <span className="row" style={{ gap: 16 }}><HowTo page="studio" /><button className="link cap dim" onClick={() => supa().auth.signOut()}>Sign out</button></span>
       </div>
       <h2 className="display" style={{ fontSize: 44 }}>Tonight</h2>
       <div className="grid2">
@@ -132,11 +133,15 @@ function Dash({ denied, isDenied, why }) {
       </div>
       {(!d.ready.payments || !d.venues.length) && (
         <div className="note">
-          {!d.venues.length ? 'Start by adding your first venue under Venues. ' : ''}
+          {!d.venues.length ? 'Sessions belong to a venue, so add one first. It takes a minute. ' : ''}
           {!d.ready.payments ? 'Payments are off until the Stripe key is added in Vercel.' : ''}
         </div>
       )}
-      <button className="btn" disabled={!d.venues.length} onClick={() => setCreating(true)}>New session</button>
+      {d.venues.length ? (
+        <button className="btn" onClick={() => setCreating(true)}>New session</button>
+      ) : (
+        <button className="btn" onClick={() => { setAddVenue(true); setTab('venues'); }}>Add your first venue</button>
+      )}
       <button className="btn2" onClick={() => router.push('/studio/roll')}>Auto-sort a whole roll</button>
       <div className="tabs">
         {['sessions', 'line', 'venues', 'more'].map((t) => (
@@ -151,7 +156,7 @@ function Dash({ denied, isDenied, why }) {
         </>
       )}
       {tab === 'line' && <Line venues={d.venues} go={(id) => router.push('/studio/s/' + id)} />}
-      {tab === 'venues' && <Venues d={d} reload={load} />}
+      {tab === 'venues' && <Venues d={d} reload={load} startNew={addVenue} onStarted={() => setAddVenue(false)} />}
       {tab === 'more' && <More d={d} go={(path) => router.push(path)} />}
     </main>
   );
@@ -293,8 +298,9 @@ function Line({ venues, go }) {
   );
 }
 
-function Venues({ d, reload }) {
-  const [edit, setEdit] = useState(null);
+function Venues({ d, reload, startNew, onStarted }) {
+  const [edit, setEdit] = useState(startNew ? 'new' : null);
+  useEffect(() => { if (startNew) onStarted && onStarted(); }, [startNew]);
   const [name, setName] = useState(d.me.name);
   if (edit) return <VenueForm venue={edit === 'new' ? null : edit} back={() => { setEdit(null); reload(); }} />;
   return (
@@ -388,7 +394,7 @@ function VenueForm({ venue, back }) {
   const modes = [['guest_pays', 'Guest pays'], ['venue_comps', 'Venue comps'], ['venue_pays', 'Venue pays']];
   return (
     <form className="col" onSubmit={save}>
-      <div className="row"><button type="button" className="link cap" onClick={back}>← Venues</button><span className="cap dim">{venue ? 'Edit venue' : 'New venue'}</span></div>
+      <div className="row"><button type="button" className="link cap" onClick={back}>← Venues</button><span className="row" style={{ gap: 14 }}><span className="cap dim">{venue ? 'Edit venue' : 'New venue'}</span><HowTo page="venue" /></span></div>
       <div className="field"><label className="cap" htmlFor="vn">Name</label><input id="vn" required value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Chi-Cha" /></div>
       <div className="field"><label className="cap" htmlFor="vs">Link</label><input id="vs" value={f.slug} onChange={(e) => set('slug', e.target.value)} placeholder="chicha" autoCapitalize="none" /></div>
       <div className="note">The link name is printed into this venue&rsquo;s permanent code. Do not change it after printing.</div>

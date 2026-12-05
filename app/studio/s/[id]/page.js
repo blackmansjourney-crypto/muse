@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
-import { QR, usePoll, Thread } from '@/components/ui';
+import { QR, usePoll, Thread, HowTo } from '@/components/ui';
 import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
 const FLAG = { soft: 'Soft', dark: 'Dark', bright: 'Blown' };
@@ -173,7 +173,7 @@ export default function SessionPage() {
     <main className="screen" style={{ gap: 16 }}>
       <div className="row">
         <button className="link cap" onClick={() => router.push('/studio')}>← Studio</button>
-        <span className="cap">{s.status === 'live' ? <><span className="blink" />Live</> : s.status}</span>
+        <span className="row" style={{ gap: 14 }}><HowTo page="session" /><span className="cap">{s.status === 'live' ? <><span className="blink" />Live</> : s.status}</span></span>
       </div>
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <div><div className="cap dim">{d.venue.name} · No. {s.code}</div><h2 className="display" style={{ fontSize: 40, marginTop: 6 }}>{s.name || 'Guest'}</h2></div>

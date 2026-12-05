@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import jsQR from 'jsqr';
 import { studio } from '@/lib/client';
+import { HowTo } from '@/components/ui';
 import { sendPhoto, keyFor } from '@/lib/uploads';
 import { groupBySlates, tokenFromScan } from '@/lib/rules';
 
@@ -107,7 +108,7 @@ export default function Roll() {
   const total = plan ? plan.groups.reduce((a, g) => a + g.keys.length, 0) : 0;
   return (
     <main className="screen">
-      <div className="row"><button className="link cap" onClick={() => router.push('/studio')}>← Studio</button><span className="cap dim">Auto-sort</span></div>
+      <div className="row"><button className="link cap" onClick={() => router.push('/studio')}>← Studio</button><span className="row" style={{ gap: 14 }}><span className="cap dim">Auto-sort</span><HowTo page="roll" /></span></div>
       <div className="hair" />
       {stage === 'pick' && (
         <>
