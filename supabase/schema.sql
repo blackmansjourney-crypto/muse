@@ -174,3 +174,17 @@ alter table sessions add column if not exists notes text;
 alter table sessions add column if not exists nudge_sent_at timestamptz;
 -- A link to the photographer's own work, shown on guest galleries.
 alter table photographers add column if not exists work_url text;
+
+-- Pre-shoot briefs clients send from /brief (Video Lab jobs). Server-only: no public policies.
+create table if not exists briefs (
+  id uuid primary key default gen_random_uuid(),
+  type text not null,
+  job text,
+  title text,
+  name text not null,
+  handle text,
+  contact text not null,
+  answers jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+alter table briefs enable row level security;
