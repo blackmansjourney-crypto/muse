@@ -223,3 +223,8 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .qrscreen { gap: 16px; padding-top: 40px; }
 .qrscreen .qr { width: min(100%, 300px, 36dvh); padding: 0; }
 .qrscreen .display { font-size: 40px !important; }
+.sheetpanel .wmgrid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 30%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+.sheetpanel .wm { scroll-snap-align: start; min-width: 0; }
+.sheetpanel .wm .note { display: none; }
+.sheetpanel .wm .cap { font-size: 9px; }
+.wname .cap { font-family: var(--f-sans), sans-serif; font-style: normal; }
