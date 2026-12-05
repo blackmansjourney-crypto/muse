@@ -162,5 +162,5 @@ alter table sessions add column if not exists price_all int;
 alter table photos add column if not exists comp boolean not null default false;
 
 -- Watermark style: the venue's default and an optional per-guest choice.
-alter table venues add column if not exists watermark text not null default 'tiled' check (watermark in ('tiled','band','film','center'));
+alter table venues add column if not exists watermark text not null default 'center' check (watermark in ('tiled','band','film','center'));
 alter table sessions add column if not exists watermark text check (watermark is null or watermark in ('tiled','band','film','center'));

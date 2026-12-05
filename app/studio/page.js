@@ -357,7 +357,7 @@ function VenueForm({ venue, back }) {
     free_story: venue?.free_story ?? true,
     free_list: venue?.free_list ?? true,
     logo_path: venue?.logo_path || null,
-    watermark: venue?.watermark || 'tiled',
+    watermark: venue?.watermark || 'center',
     home_base: venue?.home_base || '',
     min_age: venue?.min_age || 21,
     share_pct: venue?.share_pct || 0,

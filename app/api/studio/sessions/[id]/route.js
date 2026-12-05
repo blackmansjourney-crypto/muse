@@ -50,7 +50,7 @@ async function get_(req, { params }) {
       spot: session.spot,
       look: session.look,
     },
-    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, watermark: venue.watermark || 'tiled', venueWatermark: venue.venue_watermark || 'tiled', prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
+    venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, watermark: venue.watermark || 'center', venueWatermark: venue.venue_watermark || 'center', prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
     photos: (photos || []).map((p, i) => ({
       id: p.id,
       n: i + 1,
@@ -98,7 +98,7 @@ async function post_(req, { params }) {
       const style = b.style === 'venue' ? null : watermarkId(b.style);
       const r = await upd({ watermark: style });
       if (r.error) return fail(/column/.test(r.error.message) ? 'Watermark choice needs the latest database update.' : 'Could not change the watermark.', 500);
-      const use = style || venue.venue_watermark || 'tiled';
+      const use = style || venue.venue_watermark || 'center';
       const { data: list } = await db().from('photos').select('id, display_path, preview_path').eq('session_id', session.id);
       let logo = null;
       if (venue.logo_path) logo = await download(venue.logo_path).catch(() => null);
