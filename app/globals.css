@@ -220,3 +220,6 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .sheetpanel { display: flex; flex-direction: column; gap: 12px; padding: 16px; margin: 0 -12px; border: 1px solid rgba(205,166,90,.45); background: var(--panel); }
 .btn.ink { background: var(--ink); color: var(--cream); }
 .qrscreen .display em { color: #7a5b22; }
+.qrscreen { gap: 16px; padding-top: 40px; }
+.qrscreen .qr { width: min(100%, 300px, 36dvh); padding: 0; }
+.qrscreen .display { font-size: 40px !important; }
