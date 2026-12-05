@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { QRPanel, WaitingList, PhotoSettings } from '@/components/studio';
+import { QRPanel, WaitingList, PhotoSettings, FindGuest, GuestNotes, ViewToggle } from '@/components/studio';
 import { Reveal } from '@/components/reveal';
 
 const now = Date.now();
@@ -11,13 +11,19 @@ const WAITING = [
   { id: 'b', name: 'Will', venue: 'Chi-Cha Lounge', consented: true, createdAt: iso(9) },
   { id: 'c', name: 'The Aunties', venue: 'Chi-Cha Lounge', consented: true, createdAt: iso(26) },
 ];
+const FOUND = [
+  { id: 'a', code: 'KM48', name: 'Maya Brooks', venue: 'Chi-Cha Lounge', photos: 6 },
+  { id: 'b', code: 'TR27', name: 'Will', venue: 'Chi-Cha Lounge', photos: 0 },
+  { id: 'c', code: 'MX93', name: 'Marcus', venue: 'Public Bar Live', photos: 11 },
+];
 const PHOTOS = ['/demo/publicbar.jpg', '/demo/chicha.jpg', '/demo/awakening.jpg', '/demo/publicbar.jpg', '/demo/awakening.jpg', '/demo/chicha.jpg'];
 
 export default function Screens() {
   const [view, setView] = useState(null);
   useEffect(() => setView(new URLSearchParams(window.location.search).get('s')), []);
   const [picked, setPicked] = useState(new Set([0, 2, 3]));
-  if (view === 'qr') return <QRPanel name="Maya Brooks" source="photographer" consented={false} link="https://muse.atcheofficial.com/g/sample" onUpload={() => {}} onBack={() => {}} onCancel={() => {}} />;
+  const [tog, setTog] = useState('me');
+  if (view === 'qr') return <QRPanel name="Maya Brooks" source="photographer" consented={false} code="KM48" link="https://muse.atcheofficial.com/g/sample" onUpload={() => {}} onBack={() => {}} onCancel={() => {}} />;
   if (view === 'reveal') return <Reveal photo={{ url: '/demo/publicbar.jpg' }} count={6} venue={{ name: 'Public Bar Live' }} who="Xavier" enter={() => {}} />;
   if (view === 'home') {
     return (
@@ -34,6 +40,28 @@ export default function Screens() {
         <WaitingList rows={WAITING} go={() => {}} />
         <button className="btn">New session</button>
         <button className="btn2">Auto-sort a whole roll</button>
+        <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
+      </main>
+    );
+  }
+  if (view === 'find') {
+    return (
+      <main className="screen" style={{ gap: 18 }}>
+        <div className="row"><div><div className="cap">Muse · Studio</div></div><span className="cap dim">Sign out</span></div>
+        <h2 className="display signed" style={{ fontSize: 44 }}>Tonight</h2>
+        <FindGuest rows={FOUND} go={() => {}} />
+        <WaitingList rows={WAITING.slice(0, 2)} go={() => {}} />
+        <div className="note" style={{ textAlign: 'center' }}>Sample data · type KM48 or "mar"</div>
+      </main>
+    );
+  }
+  if (view === 'guest') {
+    return (
+      <main className="screen" style={{ gap: 16 }}>
+        <div className="row cap"><span>← Studio</span><span className="cap"><span className="blink" />Live</span></div>
+        <div><div className="cap dim">Chi-Cha Lounge · No. KM48</div><h2 className="display" style={{ fontSize: 40, marginTop: 6 }}>Maya Brooks</h2></div>
+        <ViewToggle value={tog} onChange={setTog} guest="Maya" />
+        {tog === 'me' ? <GuestNotes value="Birthday group of 5. Wants candids by the bar. Ask about the venue package." onSave={async () => true} /> : <div className="peekwrap"><iframe className="peek" src="/demo" title="Guest view sample" /><div className="note" style={{ textAlign: 'center' }}>Exactly what they see on their phone, live. Buttons do nothing here.</div></div>}
         <div className="note" style={{ textAlign: 'center' }}>Sample data</div>
       </main>
     );
@@ -66,7 +94,7 @@ export default function Screens() {
   return (
     <main className="screen" style={{ gap: 14 }}>
       <h2 className="display">Design <em>review.</em></h2>
-      {['qr', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
+      {['qr', 'find', 'guest', 'home', 'photos', 'reveal'].map((s) => <a key={s} className="btn2" href={`/review?s=${s}`}>{s}</a>)}
     </main>
   );
 }

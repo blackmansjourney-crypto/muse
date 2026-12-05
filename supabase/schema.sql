@@ -167,3 +167,10 @@ alter table sessions add column if not exists watermark text check (watermark is
 
 -- A single photo can carry its own watermark; null means it follows the guest's (or venue's) choice.
 alter table photos add column if not exists watermark text check (watermark is null or watermark in ('tiled','band','film','center'));
+
+-- Private notes on a guest, seen only in the studio. Never sent to the guest page.
+alter table sessions add column if not exists notes text;
+-- One "your photos are still waiting" reminder per guest, the morning after.
+alter table sessions add column if not exists nudge_sent_at timestamptz;
+-- A link to the photographer's own work, shown on guest galleries.
+alter table photographers add column if not exists work_url text;

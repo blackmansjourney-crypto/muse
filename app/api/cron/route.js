@@ -1,13 +1,14 @@
 import { db, json, fail, appUrl } from '@/lib/server';
 import { refundStale, removeSessionFiles } from '@/lib/core';
 import { sendEmail } from '@/lib/email';
+import { sendSms } from '@/lib/sms';
 import { guard } from '@/lib/log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// Runs once a day on its own: refunds, one reminder before a gallery closes,
+// Runs once a day on its own: refunds, a morning-after nudge for unbought photos, one reminder before a gallery closes,
 // deleting photos after their 7 days, and a recap of the last 24 hours.
 async function get_(req) {
   const secret = process.env.CRON_SECRET || process.env.CRON_KEY;
@@ -15,7 +16,7 @@ async function get_(req) {
   const base = appUrl(req);
   const now = Date.now();
   const iso = (ms) => new Date(ms).toISOString();
-  const out = { refunded: 0, reminded: 0, purged: 0, recaps: 0 };
+  const out = { refunded: 0, nudged: 0, reminded: 0, purged: 0, recaps: 0 };
 
   out.refunded = await refundStale(null);
 
@@ -48,6 +49,44 @@ async function get_(req) {
     if (sent) out.reminded++;
   }
 
+  // The morning after: one nudge to guests who have photos waiting and have not bought.
+  // Skips anyone whose gallery is about to close, because the last-look reminder covers them.
+  const { data: fresh } = await db()
+    .from('sessions')
+    .select('id, token, email, phone, guest_name, venue_id, expires_at')
+    .eq('status', 'live')
+    .not('consent_at', 'is', null)
+    .is('nudge_sent_at', null)
+    .is('reminder_sent_at', null)
+    .lt('created_at', iso(now - 10 * 3600000))
+    .gt('expires_at', iso(now + 36 * 3600000))
+    .limit(200);
+  for (const s of fresh || []) {
+    if (!s.email && !s.phone) continue;
+    const [{ count: photos }, { count: paid }, { data: venue }] = await Promise.all([
+      db().from('photos').select('id', { count: 'exact', head: true }).eq('session_id', s.id).eq('hidden', false),
+      db().from('purchases').select('id', { count: 'exact', head: true }).eq('session_id', s.id).eq('status', 'paid'),
+      db().from('venues').select('name, pricing_mode').eq('id', s.venue_id).single(),
+    ]);
+    if (!photos) continue; // Nothing uploaded yet: try again tomorrow.
+    await db().from('sessions').update({ nudge_sent_at: iso(now) }).eq('id', s.id);
+    if (paid) continue;
+    const first = String(s.guest_name || '').trim().split(/\s+/)[0];
+    const where = venue?.name ? ` from ${venue.name}` : '';
+    const url = `${base}/g/${s.token}`;
+    const free = venue?.pricing_mode && venue.pricing_mode !== 'guest_pays';
+    const a = s.email && (await sendEmail({
+      to: s.email,
+      subject: `${first ? first + ', your' : 'Your'} photos${where} are waiting`,
+      heading: 'Still yours.',
+      lines: [`${photos} ${photos === 1 ? 'photo' : 'photos'}${where} ${free ? 'are ready to save' : 'are waiting for you'}. The gallery stays up for a few more days, then they are deleted for good.`],
+      button: 'See my photos',
+      url,
+    }));
+    const b = s.phone && (await sendSms(s.phone, `${first ? first + ', your' : 'Your'} MUSE photos${where} are waiting: ${url}`));
+    if (a || b) out.nudged++;
+  }
+
   // Photos are deleted once the gallery has been closed for a day.
   const { data: expired } = await db()
     .from('sessions')
@@ -76,6 +115,7 @@ async function get_(req) {
     ]);
     const opted = list.filter((s) => s.consent_at).length;
     const delivered = new Set((withPhotos || []).map((p) => p.session_id)).size;
+    const noPhotos = list.filter((s) => s.consent_at && !(withPhotos || []).some((p) => p.session_id === s.id)).length;
     const buyers = new Set((paid || []).map((p) => p.session_id)).size;
     const revenue = (paid || []).reduce((a, p) => a + p.amount, 0);
     const rate = opted ? Math.round((buyers / opted) * 100) : 0;
@@ -87,6 +127,7 @@ async function get_(req) {
       lines: [
         `${opted} guests said yes. ${delivered} got photos. ${buyers} bought.`,
         `Buy rate ${rate}% (target 25%). Average order $${avg} (target $15). Total $${(revenue / 100).toFixed(2)}.`,
+        ...(noPhotos ? [`${noPhotos} ${noPhotos === 1 ? 'guest said yes but has' : 'guests said yes but have'} no photos yet. They are at the top of your studio under Waiting for photos.`] : []),
       ],
       button: 'Open studio',
       url: `${base}/studio`,

@@ -1,4 +1,4 @@
-import { db, json, fail, body, appUrl, clean, cleanPhone, newToken, newCode, signMany } from '@/lib/server';
+import { db, json, fail, body, appUrl, clean, cleanPhone, newToken, uniqueCode, signMany } from '@/lib/server';
 import { priceOf, lineFor, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout } from '@/lib/pay';
 import { CONSENT_VERSION } from '@/lib/rules';
@@ -70,7 +70,7 @@ async function post_(req, { params }) {
       photographer_id: venue.photographer_id,
       venue_id: venue.id,
       token: newToken(),
-      code: newCode(),
+      code: await uniqueCode(venue.photographer_id),
       guest_name: clean(b.name, 60),
       phone,
       spot: clean(b.spot, 40),

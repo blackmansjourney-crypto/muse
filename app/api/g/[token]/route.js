@@ -19,7 +19,7 @@ async function load(token) {
   if (!session) return null;
   const [{ data: venue }, { data: photographer }] = await Promise.all([
     db().from('venues').select('*').eq('id', session.venue_id).single(),
-    db().from('photographers').select('display_name').eq('id', session.photographer_id).single(),
+    db().from('photographers').select('display_name, work_url').eq('id', session.photographer_id).single(),
   ]);
   return { session, venue: withSession(venue, session), photographer: photographer || { display_name: 'Your photographer' } };
 }
@@ -95,7 +95,7 @@ async function get_(req, { params }) {
       priceRetouch: venue.price_retouch || 0,
     },
     texts: smsOn(),
-    photographer: { name: photographer.display_name },
+    photographer: { name: photographer.display_name, workUrl: photographer.work_url || null },
     photos: list.map((p, i) => ({
       id: p.id,
       n: i + 1,

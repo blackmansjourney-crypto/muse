@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { QR, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
+import { findGuests } from '@/lib/rules';
 
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const ago = (iso) => {
@@ -16,7 +17,7 @@ const ago = (iso) => {
 };
 
 // The code a guest scans. The main button takes the photographer straight to choosing photos for them.
-export function QRPanel({ name, source, consented, link, onUpload, onBack, onCancel }) {
+export function QRPanel({ name, source, consented, link, code, onUpload, onBack, onCancel }) {
   const who = firstName(name);
   return (
     <main className="screen cream qrscreen">
@@ -29,6 +30,7 @@ export function QRPanel({ name, source, consented, link, onUpload, onBack, onCan
         {source === 'photographer' && who ? <>{who},<br /><em>scan this.</em></> : <>Scan for<br /><em>your photos.</em></>}
       </h1>
       <QR value={link} label="Guest gallery code" />
+      {code && <div className="guestcode" aria-label={`Guest code ${code.split('').join(' ')}`}><span className="cap">Their code</span><span className="num">{code}</span></div>}
       <div className="note" style={{ textAlign: 'center', color: '#4a453d' }}>
         {consented ? 'Done. This code opens their gallery any time.' : 'Phone camera on the code. It takes them ten seconds.'}
       </div>
@@ -89,6 +91,73 @@ export function PhotoSettings({ count, current, guestDefault, onApply, onClose, 
       <button className="btn" disabled={!changed || !!busy} onClick={() => onApply({ watermark: look === 'keep' ? (count === 1 && current?.watermark ? 'session' : undefined) : look, price: price === 'keep' ? undefined : price, show: show === 'keep' ? undefined : show })}>
         {busy || `Apply to ${label.toLowerCase()}`}
       </button>
+    </div>
+  );
+}
+
+// Studio home: type a guest's code (or the start of their name) to jump to them.
+export function FindGuest({ rows, go }) {
+  const [q, setQ] = useState('');
+  const hits = q.trim() ? findGuests(rows, q).slice(0, 5) : [];
+  const submit = (e) => {
+    e.preventDefault();
+    if (hits[0]) go(hits[0].id);
+  };
+  return (
+    <form className="find" onSubmit={submit} role="search">
+      <div className="field">
+        <label className="cap" htmlFor="findguest">Find a guest</label>
+        <input id="findguest" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Code, like KM48, or a name" autoCapitalize="characters" autoComplete="off" spellCheck={false} style={{ fontSize: 20, letterSpacing: '.06em' }} />
+      </div>
+      {q.trim() && !hits.length && <div className="note">Nobody with that code or name in your recent guests.</div>}
+      {hits.map((r) => (
+        <button key={r.id} type="button" className="wrow" onClick={() => go(r.id)}>
+          <span className="wname">{r.name || 'Guest'}<span className="cap dim"> · {r.code}</span></span>
+          <span className="cap dim">{r.venue} · {r.photos ? `${r.photos} photo${r.photos === 1 ? '' : 's'}` : 'no photos yet'}</span>
+          <span className="cap gold wgo">Open →</span>
+        </button>
+      ))}
+    </form>
+  );
+}
+
+// Private notes on a guest. Only the studio sees them; the guest page never gets this field.
+export function GuestNotes({ value, onSave }) {
+  const [text, setText] = useState(value || '');
+  const [state, setState] = useState('');
+  const save = async () => {
+    if (text === (value || '')) return;
+    setState('Saving');
+    const ok = await onSave(text);
+    setState(ok ? 'Saved' : '');
+    if (ok) setTimeout(() => setState(''), 1500);
+  };
+  return (
+    <div className="field notes">
+      <label className="cap" htmlFor="gnotes">Private notes <span className="dim">· only you see these</span>{state && <span className="gold"> · {state}</span>}</label>
+      <textarea id="gnotes" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} placeholder="Birthday group, wants candids, came back twice, tips well…" />
+    </div>
+  );
+}
+
+// Your view or the guest's view of the same session.
+export function ViewToggle({ value, onChange, guest }) {
+  return (
+    <div className="seg viewseg" role="tablist" aria-label="Whose view">
+      {[['me', 'My view'], ['guest', `${guest}'s view`]].map(([k, label]) => (
+        <button key={k} role="tab" aria-selected={value === k} className={'cap' + (value === k ? ' on' : '')} onClick={() => onChange(k)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+// The guest page as the guest sees it, inside the studio. Look only: nothing in it can buy, message or change anything.
+export function GuestPreview({ link }) {
+  const src = link ? new URL(link).pathname + '?peek=1' : null;
+  return (
+    <div className="peekwrap">
+      {src ? <iframe className="peek" src={src} title="What your guest sees" /> : <div className="note">No guest link yet.</div>}
+      <div className="note" style={{ textAlign: 'center' }}>Exactly what they see on their phone, live. Buttons do nothing here.</div>
     </div>
   );
 }

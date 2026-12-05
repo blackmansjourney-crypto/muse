@@ -8,6 +8,8 @@ import { SPOTS } from '@/lib/beacon';
 import { Reveal } from '@/components/reveal';
 
 const KEEP_MS = 8 * 60 * 1000;
+// ?peek=1 is the photographer looking at this page from the studio: same page, nothing saved, no buttons work.
+const isPeek = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('peek');
 
 export default function GuestPage() {
   const { token } = useParams();
@@ -22,6 +24,8 @@ export default function GuestPage() {
   const [revealed, setRevealed] = useState(true);
   useEffect(() => { try { setRevealed(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
   const links = useRef(new Map());
+  const [peek, setPeek] = useState(false);
+  useEffect(() => setPeek(isPeek()), []);
 
   const load = async () => {
     let d;
@@ -42,7 +46,7 @@ export default function GuestPage() {
         links.current.set(key, { url: p.url, file: p.file, at: Date.now() });
       }
     }
-    if (d.state === 'ok' && d.session.consented) {
+    if (d.state === 'ok' && d.session.consented && !isPeek()) {
       try {
         localStorage.setItem('muse:last', JSON.stringify({ token, at: Date.now() }));
       } catch {}
@@ -117,6 +121,10 @@ export default function GuestPage() {
   usePoll(load, 5000, data?.state !== 'gone' && data?.state !== 'deleted', true);
 
   const act = async (body, after) => {
+    if (isPeek()) {
+      setErr('Guest view. Your guest can tap this; here it does nothing.');
+      return;
+    }
     setBusy(true);
     setErr('');
     try {
@@ -163,7 +171,10 @@ export default function GuestPage() {
           ? `Pick ${data.credits} more · included in your package`
           : 'Pick your photos · or take the whole night';
   const wrap = (node) => (
-    <Shell now={now} who={who} canAsk={session.consented} ask={() => setView('chat')}>{node}</Shell>
+    <>
+      {peek && <div className="peekbar cap">Guest view · what {session.name ? first(session.name) : 'they'} see{session.name ? 's' : ''} · buttons are off</div>}
+      <Shell now={now} who={who} canAsk={session.consented} ask={() => setView('chat')}>{node}</Shell>
+    </>
   );
 
   if (!session.consented) return wrap(<Consent session={session} venue={venue} who={who} busy={busy} err={err} act={act} texts={data.texts} />);
@@ -192,7 +203,7 @@ export default function GuestPage() {
   const locked = photos.filter((p) => !p.owned);
   if (!revealed && !justPaid && locked.length === photos.length && !data.credits) {
     const lead = photos.find((p) => p.top) || photos[0];
-    const enter = () => { try { localStorage.setItem('muse:seen:' + token, '1'); } catch {} setRevealed(true); };
+    const enter = () => { try { if (!isPeek()) localStorage.setItem('muse:seen:' + token, '1'); } catch {} setRevealed(true); };
     return wrap(<Reveal photo={lead} count={photos.length} venue={venue} who={who} enter={enter} />);
   }
   const chosen = picked.filter((id) => locked.some((p) => p.id === id));
@@ -308,6 +319,12 @@ export default function GuestPage() {
             </div>
           </div>
         </div>
+      )}
+      {photographer.workUrl && (
+        <a className="worklink" href={photographer.workUrl} target="_blank" rel="noopener noreferrer">
+          <span><span className="cap dim">Shot by</span><br /><span className="name">See more of {who}&rsquo;s work</span></span>
+          <span className="cap gold">↗</span>
+        </a>
       )}
     </main>
   );

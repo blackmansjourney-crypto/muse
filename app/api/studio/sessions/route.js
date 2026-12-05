@@ -1,4 +1,4 @@
-import { db, json, fail, body, clean, cleanPhone, cleanEmail, newToken, newCode, requirePhotographer } from '@/lib/server';
+import { db, json, fail, body, clean, cleanPhone, cleanEmail, newToken, uniqueCode, requirePhotographer } from '@/lib/server';
 import { guard } from '@/lib/log';
 import { PRICING_MODES } from '@/lib/rules';
 
@@ -22,7 +22,7 @@ async function post_(req) {
       photographer_id: me.id,
       venue_id: venue.id,
       token: newToken(),
-      code: newCode(),
+      code: await uniqueCode(me.id),
       source: filled ? 'photographer' : 'guest',
       guest_name: filled ? clean(b.name, 60) : null,
       phone: filled ? cleanPhone(b.phone) : null,

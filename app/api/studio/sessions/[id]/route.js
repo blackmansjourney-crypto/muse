@@ -49,6 +49,7 @@ async function get_(req, { params }) {
       freeClaimed: !!session.free_photo_id,
       spot: session.spot,
       look: session.look,
+      notes: session.notes || '',
     },
     venue: { id: venue.id, name: venue.name, mode: venue.pricing_mode, venueMode: venue.venue_pricing_mode, custom: !!venue.custom, watermark: venue.watermark || 'center', venueWatermark: venue.venue_watermark || 'center', prices: { one: venue.price_one, three: venue.price_three, all: venue.price_all }, priceRetouch: venue.price_retouch || 0 },
     photos: (photos || []).map((p, i) => ({
@@ -251,6 +252,12 @@ async function post_(req, { params }) {
       if (p.original_path !== path) await store().remove([p.original_path]);
       await db().from('messages').insert({ session_id: session.id, sender: 'photographer', body: 'Your retouched edit is in. Open the photo again to save the new version.' });
       await logEvent('retouch_delivered', { photographerId: me.id, sessionId: session.id });
+      return json({ ok: true });
+    }
+    case 'notes': {
+      // Private to the photographer. The guest page never reads this column.
+      const r = await upd({ notes: clean(b.notes, 2000) });
+      if (r.error) return fail('Could not save the note.', 500);
       return json({ ok: true });
     }
     case 'hide': {

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supa, studio, money } from '@/lib/client';
 import { Powered, QR, usePoll, HowTo, WatermarkPicker } from '@/components/ui';
-import { WaitingList } from '@/components/studio';
+import { WaitingList, FindGuest } from '@/components/studio';
 
 export default function Studio() {
   const [auth, setAuth] = useState('loading'); // loading | out | in | denied
@@ -139,6 +139,7 @@ function Dash({ denied, isDenied, why }) {
           {!d.ready.payments ? 'Payments are off until the Stripe key is added in Vercel.' : ''}
         </div>
       )}
+      {d.sessions.length > 0 && <FindGuest rows={d.sessions} go={(id) => router.push('/studio/s/' + id)} />}
       <WaitingList
         rows={d.sessions.filter((r) => r.tonight && !r.photos && r.status !== 'closed' && r.status !== 'revoked').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
         go={(id) => router.push('/studio/s/' + id + '?upload=1')}
@@ -327,6 +328,13 @@ function Venues({ d, reload, startNew, onStarted }) {
   const [edit, setEdit] = useState(startNew ? 'new' : null);
   useEffect(() => { if (startNew) onStarted && onStarted(); }, [startNew]);
   const [name, setName] = useState(d.me.name);
+  const [work, setWork] = useState(d.me.workUrl || '');
+  const [workErr, setWorkErr] = useState('');
+  const saveWork = () => {
+    if (work.trim() === (d.me.workUrl || '')) return;
+    setWorkErr('');
+    studio('/api/studio/overview', { workUrl: work.trim() }).then(reload).catch((e) => setWorkErr(e.message));
+  };
   if (edit) return <VenueForm venue={edit === 'new' ? null : edit} back={() => { setEdit(null); reload(); }} />;
   return (
     <>
@@ -343,6 +351,11 @@ function Venues({ d, reload, startNew, onStarted }) {
         <label className="cap" htmlFor="dn">Guests see you as</label>
         <input id="dn" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && studio('/api/studio/overview', { displayName: name }).then(reload)} />
       </div>
+      <div className="field">
+        <label className="cap" htmlFor="wk">Link to your work</label>
+        <input id="wk" value={work} onChange={(e) => setWork(e.target.value)} onBlur={saveWork} placeholder="instagram.com/yourname or your site" inputMode="url" autoCapitalize="none" autoComplete="url" spellCheck={false} />
+      </div>
+      <div className="note">{workErr ? <span className="err">{workErr}</span> : 'Guests see a "See more of my work" link in their gallery. Leave it empty to hide it.'}</div>
       <div className="note">
         Concierge: {d.ready.concierge ? 'on' : 'off'} · Email: {d.ready.email ? 'on' : 'off'} · Payments: {d.ready.payments ? 'on' : 'off'}
       </div>

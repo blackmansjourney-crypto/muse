@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supa, studio, money, first } from '@/lib/client';
 import { QR, usePoll, Thread, HowTo, WatermarkPicker, WATERMARK_STYLES } from '@/components/ui';
-import { QRPanel, PhotoSettings } from '@/components/studio';
+import { QRPanel, PhotoSettings, GuestNotes, ViewToggle, GuestPreview } from '@/components/studio';
 import { sendPhoto, keyFor, queuePut, queueDrop, queueFor } from '@/lib/uploads';
 
 const FLAG = { soft: 'Soft', dark: 'Dark', bright: 'Blown' };
@@ -29,6 +29,7 @@ export default function SessionPage() {
   const [text, setText] = useState('');
   const [more, setMore] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState('me');
   const files = useRef(new Map());
   const links = useRef(new Map());
 
@@ -175,6 +176,7 @@ export default function SessionPage() {
           source={s.source}
           consented={s.consented}
           link={s.link}
+          code={s.code}
           onBack={() => (s.consented ? setShowQR(false) : router.push('/studio'))}
           onUpload={() => { fileRef.current?.click(); setShowQR(false); setSkipQR(true); }}
           onCancel={() => window.confirm('Cancel this guest? Their code stops working.') && act({ action: 'delete' }).then((ok) => ok && router.push('/studio'))}
@@ -198,6 +200,9 @@ export default function SessionPage() {
           <div className={'num' + (paid ? ' gold' : ' dim')} style={{ fontSize: 30 }}>{paid ? (paidTotal ? money(paidTotal) : 'Gift') : '—'}</div>
         </div>
       </div>
+      <ViewToggle value={view} onChange={setView} guest={guest} />
+      {view === 'guest' ? <GuestPreview link={s.link} /> : <>
+      <GuestNotes key={s.id} value={s.notes} onSave={(notes) => act({ action: 'notes', notes })} />
       {!s.consented && (
         <button className="banner" onClick={() => setShowQR(true)}>
           <span className="cap gold">Waiting for them to say yes</span>
@@ -344,6 +349,7 @@ export default function SessionPage() {
         <input aria-label="Reply" placeholder={`Reply to ${guest}`} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} style={{ fontSize: 20 }} />
         <button className="link cap gold" style={{ paddingBottom: 6 }}>Send</button>
       </form>
+      </>}
     </main>
     </>
   );

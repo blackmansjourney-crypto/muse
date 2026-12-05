@@ -1,4 +1,4 @@
-import { db, json, body, clean, newToken, requirePhotographer, signMany } from '@/lib/server';
+import { db, json, body, clean, cleanUrl, newToken, requirePhotographer, signMany } from '@/lib/server';
 import { smsOn } from '@/lib/sms';
 import { refundStale } from '@/lib/core';
 import { aiOn } from '@/lib/ai';
@@ -58,7 +58,7 @@ async function get_(req) {
   const tonight = rows.filter((r) => r.tonight);
   const urls = await signMany((venues || []).map((v) => v.logo_path));
   return json({
-    me: { name: me.display_name, email: me.email, admin: !!me.admin },
+    me: { name: me.display_name, email: me.email, admin: !!me.admin, workUrl: me.work_url || '' },
     stats: {
       open: tonight.filter((r) => r.status !== 'closed' && r.status !== 'revoked' && !r.photos).length,
       delivered: tonight.filter((r) => r.photos).length,
@@ -78,6 +78,11 @@ async function post_(req) {
   const b = await body(req);
   const name = clean(b.displayName, 40);
   if (name) await db().from('photographers').update({ display_name: name }).eq('id', me.id);
+  if ('workUrl' in b) {
+    const url = cleanUrl(b.workUrl);
+    if (b.workUrl && !url) return json({ error: 'That link does not look right. Try something like instagram.com/yourname.' }, 400);
+    await db().from('photographers').update({ work_url: url }).eq('id', me.id);
+  }
   return json({ ok: true });
 }
 
