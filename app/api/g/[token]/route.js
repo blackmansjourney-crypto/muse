@@ -1,5 +1,5 @@
 import { db, store, json, fail, body, appUrl, clean, cleanPhone, cleanEmail, signMany, download } from '@/lib/server';
-import { entitlement, withSession, withComps, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, CAP, GALLERY_DAYS } from '@/lib/core';
+import { entitlement, withSession, withComps, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, checkoutPackage, CAP, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout, confirmCheckout } from '@/lib/pay';
 import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
@@ -238,7 +238,7 @@ async function post_(req, { params }) {
 
   if (b.action === 'checkout') {
     if (ent.hasAll) return fail('Everything is already yours.');
-    const pkg = b.package === 'all' || !picked.length ? 'all' : packageFor(picked.length);
+    const pkg = checkoutPackage(venue, picked.length, b.package === 'all');
     const out = await startCheckout({
       session,
       venue,

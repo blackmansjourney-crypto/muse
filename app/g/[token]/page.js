@@ -7,6 +7,7 @@ import { Powered, usePoll, Thread, QR, Legal, useWakeLock } from '@/components/u
 import { SPOTS } from '@/lib/beacon';
 import { Reveal } from '@/components/reveal';
 import { TipChips, TipBox } from '@/components/tips';
+import { offerFor } from '@/lib/rules';
 
 const KEEP_MS = 8 * 60 * 1000;
 // ?peek=1 is the photographer looking at this page from the studio: same page, nothing saved, no buttons work.
@@ -171,7 +172,11 @@ export default function GuestPage() {
         ? 'All yours · tap a photo to save it'
         : data.credits > 0
           ? `Pick ${data.credits} more · included in your package`
-          : 'Pick your photos · or take the whole night';
+          : lockedNow === 1
+            ? 'Your photo is ready · unlock it below'
+            : lockedNow <= 3
+              ? 'Your photos are ready · unlock them below'
+              : 'Pick your photos · or take the whole night';
   const wrap = (node) => (
     <>
       {peek && <div className="peekbar cap">Guest view · what {session.name ? first(session.name) : 'they'} see{session.name ? 's' : ''} · buttons are off</div>}
@@ -214,14 +219,26 @@ export default function GuestPage() {
   const allMine = !locked.length;
   const n = chosen.length;
   const pr = venue.prices;
-  const offer =
-    n === 0
-      ? { label: 'The whole night', price: pr.all, hint: 'Every photo of you tonight, including the ones still coming. Or pick the ones you want.' }
-      : n === 1
-        ? { label: 'One photo', price: pr.one, hint: `Pick up to three for ${money(pr.three)}.` }
-        : n <= 3
-          ? { label: n === 3 ? 'Any three' : 'Any three · one more to pick', price: pr.three, hint: n === 2 ? 'A third photo is already included in this price.' : `Everything from tonight is ${money(pr.all)}.` }
-          : { label: 'The whole night', price: pr.all, hint: 'More than three picks, so you get every photo, including ones that arrive later.' };
+  const L = locked.length;
+  const o = offerFor({ picked: n, locked: L, prices: pr });
+  const later = 'New photos from tonight still show up here.';
+  const offer = {
+    ...o,
+    ids: o.auto ? locked.map((p) => p.id) : chosen,
+    label: o.pkg === 'all'
+      ? 'The whole night'
+      : o.auto
+        ? L === 1 ? 'This photo' : L === 2 ? 'Both photos' : 'All three photos'
+        : o.pkg === 'one' ? 'One photo' : n === 3 ? 'Your three photos' : `Your ${n} photos · room for one more`,
+    hint: o.pkg === 'all'
+      ? n > 3 ? `More than three picks, so you get every photo for ${money(pr.all)}, including ones that arrive later.` : L > 3 ? 'Every photo of you tonight, including the ones still coming. Or pick the ones you want.' : 'Every photo of you tonight, including the ones still coming.'
+      : o.auto
+        ? L === 2 ? 'Full quality, yours to keep. One more photo is included if another one comes in.' : 'Full quality, yours to keep.'
+        : o.pkg === 'one'
+          ? L >= 3 ? `Or pick up to three for ${money(pr.three)}.` : L === 2 ? `Or get both for ${money(pr.three)}.` : later
+          : n === 2 && L > 2 ? 'Pick one more, it is included in this price.' : n === 2 ? 'One more photo is included if another one comes in.' : L > 3 ? `Every photo from tonight is ${money(pr.all)}. Unpick all to choose that.` : later,
+  };
+  const total = offer.price + tip;
 
   return wrap(
     <main className="screen" style={{ gap: 16 }}>
@@ -253,7 +270,7 @@ export default function GuestPage() {
               </button>
               {p.owned ? (
                 <a className="pick on" href={p.file ? `${p.file}&download=muse-${session.code}-${p.n}.jpg` : '#'}><span>Save full quality</span><span>↓</span></a>
-              ) : (
+              ) : locked.length === 1 ? null : (
                 <button className={'pick' + (on ? ' on' : '')} onClick={() => toggle(p.id)} aria-pressed={on}><span>{on ? 'Picked' : 'Pick this one'}</span><span>{on ? '✓' : '+'}</span></button>
               )}
             </div>
@@ -284,13 +301,13 @@ export default function GuestPage() {
       ) : (
         <div className="col">
           <div className="row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}>
-            <span className="cap soft">{offer.label}</span>
-            <span className="num gold">{money(offer.price)}</span>
+            <span className="cap soft">{offer.label}{tip > 0 && <><br /><span className="gold">+ {money(tip)} tip for {who}</span></>}</span>
+            <span className="num gold">{money(total)}</span>
           </div>
           <div className="note">{offer.hint}</div>
           <TipChips who={who} presets={data.tips?.presets} tip={tip} setTip={setTip} />
-          <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: chosen, package: n === 0 || n > 3 ? 'all' : undefined, tip })}>
-            {busy ? 'Opening checkout' : `Pay ${money(offer.price + tip)} · Apple Pay or card`}
+          <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: offer.ids, package: offer.pkg === 'all' ? 'all' : undefined, tip })}>
+            {busy ? 'Opening checkout' : `Pay ${money(total)} · Apple Pay or card`}
           </button>
         </div>
       )}
