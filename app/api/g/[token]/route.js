@@ -39,6 +39,14 @@ async function get_(req, { params }) {
   if (closed) return json({ state: closed, venue: { name: venue.name } });
 
   await refundStale([session.id]);
+  // Opening the gallery (not the 5-second refresh) asks Stripe about any unfinished
+  // payment from the last day, so a guest who paid and closed the page still gets unlocked.
+  if (new URL(req.url).searchParams.get('check')) {
+    const { data: open } = await db().from('purchases').select('stripe_session_id').eq('session_id', session.id).eq('status', 'pending').gte('created_at', new Date(Date.now() - 86400000).toISOString()).limit(3);
+    for (const p of open || []) {
+      if (p.stripe_session_id) await confirmCheckout(p.stripe_session_id).catch(() => false);
+    }
+  }
   const [{ data: photosRaw }, { data: purchases }, { data: messages }] = await Promise.all([
     db().from('photos').select('*').eq('session_id', session.id).order('created_at', { ascending: true }),
     db().from('purchases').select('*').eq('session_id', session.id),

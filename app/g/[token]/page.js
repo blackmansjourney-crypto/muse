@@ -27,13 +27,15 @@ export default function GuestPage() {
   const [revealed, setRevealed] = useState(true);
   useEffect(() => { try { setRevealed(!!localStorage.getItem('muse:seen:' + token)); } catch {} }, [token]);
   const links = useRef(new Map());
+  const checked = useRef(false);
   const [peek, setPeek] = useState(false);
   useEffect(() => setPeek(isPeek()), []);
 
   const load = async () => {
     let d;
     try {
-      d = await call(api);
+      d = await call(checked.current ? api : api + '?check=1');
+      checked.current = true;
     } catch (e) {
       if (e.status === 404) setData({ state: 'gone' });
       return;
