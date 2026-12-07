@@ -202,6 +202,7 @@ export default function SessionPage() {
           <div className="cap dim">{paid ? 'Paid' : d.venue.mode === 'guest_pays' ? 'Not yet' : 'Comped'}</div>
           <div className={'num' + (paid ? ' gold' : ' dim')} style={{ fontSize: 30 }}>{paid ? (paidTotal ? money(paidTotal) : tipTotal ? '' : 'Gift') : '—'}</div>
           {tipTotal > 0 && <div className="cap gold">+ {money(tipTotal)} tip</div>}
+          {s.igOk && <div className="cap gold">{s.igOk === 'all' ? 'IG OK · all photos' : 'IG OK · free photo'}</div>}
         </div>
       </div>
       <ViewToggle value={view} onChange={setView} guest={guest} />

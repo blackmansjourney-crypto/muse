@@ -85,6 +85,7 @@ async function get_(req, { params }) {
       expiresAt: session.expires_at,
       night: nightLabel(session.created_at),
       freePhotoId: session.free_photo_id,
+      igOk: session.ig_ok || null,
       freeUrl: session.free_photo_path ? urls[session.free_photo_path] || null : null,
       refunded,
       spot: session.spot,
@@ -283,7 +284,14 @@ async function post_(req, { params }) {
     const path = `sessions/${session.id}/free/${photo.id}.jpg`;
     const up = await store().upload(path, out, { contentType: 'image/jpeg', upsert: true });
     if (up.error) return fail('Could not prepare that one. Try again.', 500);
-    await db().from('sessions').update({ free_photo_id: photo.id, free_photo_path: path }).eq('id', session.id).is('free_photo_id', null);
+    await db().from('sessions').update({ free_photo_id: photo.id, free_photo_path: path, ig_ok: session.ig_ok || 'free' }).eq('id', session.id).is('free_photo_id', null);
+    return json({ ok: true });
+  }
+
+  if (b.action === 'instagram') {
+    // Their choice for all photos. The free Story photo stays OK to post: that was the deal for taking it.
+    const ig_ok = b.on ? 'all' : session.free_photo_id ? 'free' : null;
+    await db().from('sessions').update({ ig_ok }).eq('id', session.id);
     return json({ ok: true });
   }
 

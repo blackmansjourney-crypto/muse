@@ -47,6 +47,7 @@ async function get_(req, { params }) {
       link: `${appUrl(req)}/g/${session.token}`,
       expiresAt: session.expires_at,
       freeClaimed: !!session.free_photo_id,
+      igOk: session.ig_ok || null,
       spot: session.spot,
       look: session.look,
       notes: session.notes || '',

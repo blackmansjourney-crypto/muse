@@ -111,7 +111,7 @@ export default function VenueMenu() {
           ))}
         </div>
         <div className="field"><label className="cap" htmlFor="look">Wearing</label><input id="look" placeholder="optional · red dress" value={look} maxLength={80} onChange={(e) => setLook(e.target.value)} style={{ fontSize: 18 }} /></div>
-        <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight, for my own private gallery. Nothing gets posted.</span></label>
+        <label className="check"><input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} /><span>I am {venue.minAge} or older and agree to be photographed tonight, for my own private gallery. Nothing gets posted without my OK.</span></label>
         {err && <div className="err">{err}</div>}
         <button className="btn" disabled={busy || !age}>{busy ? 'One moment' : paying ? `Pay ${money(venue.prices[pkg])} · get in line` : 'Yes — put me in line'}</button>
         <div className="note" style={{ textAlign: 'center' }}>

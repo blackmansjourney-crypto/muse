@@ -281,6 +281,7 @@ export default function GuestPage() {
       </div>
 
       <div className="grow" />
+      {session.consented && <IgSwitch on={session.igOk === 'all'} free={!!session.freePhotoId} busy={busy} set={(on) => act({ action: 'instagram', on })} />}
       {session.freeUrl && <a className="btn2" href={`${session.freeUrl}&download=muse-story.jpg`}>Save my free Story photo ↓</a>}
       {err && <div className="err">{err}</div>}
 
@@ -338,6 +339,9 @@ export default function GuestPage() {
               {!open.owned && venue.freeStory && !session.freePhotoId && (
                 <button className="btn2" disabled={busy} onClick={() => act({ action: 'free', photoId: open.id }, () => setOpenId(null))}>{busy ? 'Preparing' : 'Take this one free · Story size'}</button>
               )}
+              {!open.owned && venue.freeStory && !session.freePhotoId && (
+                <div className="note" style={{ textAlign: 'center' }}>Free, and you're OK with us posting it on Instagram.</div>
+              )}
               <button className="btn2" onClick={() => { setOpenId(null); setView('chat'); }}>Ask {who} about this one</button>
             </div>
           </div>
@@ -354,6 +358,15 @@ export default function GuestPage() {
 }
 
 // The strip at the top always says the one thing to do next, with help a tap away.
+function IgSwitch({ on, free, busy, set }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={on} disabled={busy} onChange={(e) => set(e.target.checked)} />
+      <span>OK to post my photos on Instagram{free && !on ? ' (your free Story photo is already OK)' : ''}. You can turn this off anytime.</span>
+    </label>
+  );
+}
+
 function Shell({ now, who, canAsk, ask, children }) {
   const [help, setHelp] = useState(false);
   const [sent, setSent] = useState('');
@@ -422,7 +435,7 @@ function Consent({ session, venue, who, busy, err, act, texts }) {
         <div className="rule" />
         <h1 className="display in">Your night,<br /><em>in frame.</em></h1>
         <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>
-          {who} is shooting for {venue.name}. Say yes and your photos arrive on this page in minutes. Only you can see them. Nothing gets posted.
+          {who} is shooting for {venue.name}. Say yes and your photos arrive on this page in minutes. Only you can see them. Nothing gets posted without your OK.
         </p>
         <div className="col in3">
           <div className="field"><label className="cap" htmlFor="name">Name</label><input id="name" autoComplete="given-name" placeholder="First name" value={name} onChange={(e) => setName(e.target.value)} /></div>

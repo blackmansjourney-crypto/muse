@@ -36,7 +36,7 @@ export default async function Home() {
         <div className="rule" />
         <h1 className="display in">Your night,<br /><em>in frame.</em></h1>
         <p className="soft in2" style={{ margin: 0, maxWidth: 310 }}>
-          The photographer at your venue sends your photos straight to your phone, before you leave. Only you can see them. Nothing gets posted.
+          The photographer at your venue sends your photos straight to your phone, before you leave. Only you can see them. Nothing gets posted without your OK.
         </p>
         <Return className="btn" />
         <div className="note in3">Got a code from your photographer or the venue? Point your phone camera at it.</div>

@@ -181,3 +181,6 @@ alter table venues add column if not exists preview_paths text[] not null defaul
 alter table purchases add column if not exists tip integer not null default 0 check (tip >= 0 and tip <= 100000);
 alter table purchases drop constraint if exists purchases_package_check;
 alter table purchases add constraint purchases_package_check check (package = any (array['one','three','all','retouch','tip']));
+
+-- 2026-12-06: Instagram consent. 'free' = OK to post the free Story photo (the deal for taking it), 'all' = OK to post any of their photos.
+alter table public.sessions add column if not exists ig_ok text check (ig_ok in ('free','all'));
