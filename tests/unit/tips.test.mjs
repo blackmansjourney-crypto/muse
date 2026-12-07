@@ -44,3 +44,12 @@ import { offerFor, checkoutPackage } from '../../lib/rules.js';
     assert.equal(checkoutPackage({ ...v, price_three: 4000 }, 2, false), 'all');
   });
 }
+
+import { splitShares } from '../../lib/rules.js';
+test('split shares add up, odd cents to the first share', () => {
+  assert.deepEqual(splitShares(1800, 2), [900, 900]);
+  assert.deepEqual(splitShares(3500, 3), [1168, 1166, 1166]);
+  assert.deepEqual(splitShares(800, 4), [200, 200, 200, 200]);
+  assert.equal(splitShares(3500, 9).length, 4);
+  for (const w of [2, 3, 4]) assert.equal(splitShares(3500, w).reduce((a, b) => a + b, 0), 3500);
+});

@@ -184,3 +184,22 @@ alter table purchases add constraint purchases_package_check check (package = an
 
 -- 2026-12-06: Instagram consent. 'free' = OK to post the free Story photo (the deal for taking it), 'all' = OK to post any of their photos.
 alter table public.sessions add column if not exists ig_ok text check (ig_ok in ('free','all'));
+
+-- 2026-12-06: split payments. Each share is a purchase with package 'share'; when all are paid one $0 purchase unlocks the package.
+create table if not exists public.splits (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.sessions(id) on delete cascade,
+  package text not null check (package in ('one','three','all')),
+  photo_ids uuid[] not null default '{}',
+  total integer not null check (total >= 0),
+  ways integer not null check (ways between 2 and 6),
+  status text not null default 'open' check (status in ('open','paid','refunded')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '24 hours'
+);
+alter table public.splits enable row level security;
+create index if not exists splits_session_idx on public.splits(session_id);
+alter table public.purchases add column if not exists split_id uuid references public.splits(id) on delete set null;
+alter table public.purchases add column if not exists share_token text unique;
+alter table public.purchases drop constraint if exists purchases_package_check;
+alter table public.purchases add constraint purchases_package_check check (package in ('one','three','all','retouch','tip','share'));

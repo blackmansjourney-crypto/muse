@@ -285,7 +285,9 @@ export default function GuestPage() {
       {session.freeUrl && <a className="btn2" href={`${session.freeUrl}&download=muse-story.jpg`}>Save my free Story photo ↓</a>}
       {err && <div className="err">{err}</div>}
 
-      {allMine ? (
+      {!allMine && data.split ? (
+        <SplitPanel split={data.split} busy={busy} cancel={() => act({ action: 'split_cancel' })} />
+      ) : allMine ? (
         <div className="col">
           <div className="note">Tap any photo to save it at full quality. New photos from tonight will appear here too.</div>
           <TipBox who={who} tips={data.tips} tip={tip} setTip={setTip} busy={busy} send={() => act({ action: 'tip', tip })} />
@@ -312,6 +314,7 @@ export default function GuestPage() {
           <button className="btn" disabled={busy} onClick={() => act({ action: 'checkout', photoIds: offer.ids, package: offer.pkg === 'all' ? 'all' : undefined, tip })}>
             {busy ? 'Opening checkout' : `Pay ${money(total)} · Apple Pay or card`}
           </button>
+          <SplitStart price={offer.price} busy={busy} start={(ways) => act({ action: 'split', photoIds: offer.ids, package: offer.pkg === 'all' ? 'all' : undefined, ways })} />
         </div>
       )}
 
@@ -358,6 +361,52 @@ export default function GuestPage() {
 }
 
 // The strip at the top always says the one thing to do next, with help a tap away.
+function SplitStart({ price, busy, start }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button className="link cap soft" style={{ alignSelf: 'center', padding: 6 }} onClick={() => setOpen(true)}>Split it with friends</button>;
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <div className="cap soft">Split {money(price)} with</div>
+      <div className="tipchips" role="radiogroup" aria-label="Split ways">
+        {[2, 3, 4].map((n) => (
+          <button key={n} type="button" className="chip" disabled={busy} onClick={() => start(n)}>{n} of us · {money(Math.floor(price / n))}</button>
+        ))}
+      </div>
+      <div className="note">Everyone gets a pay link. The photos unlock for all of you once every share is paid. If the group doesn&rsquo;t finish within a day, everyone gets their money back.</div>
+    </div>
+  );
+}
+
+function SplitPanel({ split, busy, cancel }) {
+  const [sent, setSent] = useState({});
+  const paid = split.shares.filter((x) => x.paid).length;
+  const send = async (x) => {
+    const text = `Your share of our photos tonight: ${money(x.amount)} `;
+    try {
+      if (navigator.share) await navigator.share({ title: 'MUSE photos', text, url: x.link });
+      else await navigator.clipboard.writeText(text + x.link);
+      setSent((m) => ({ ...m, [x.n]: true }));
+    } catch {}
+  };
+  const mine = split.shares[0];
+  return (
+    <div className="col">
+      <div className="row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 14 }}>
+        <span className="cap soft">Split {split.ways} ways<br /><span className="dim">{paid} of {split.ways} paid</span></span>
+        <span className="num gold">{money(split.total)}</span>
+      </div>
+      {split.shares.map((x) => (
+        <div className="row" key={x.n} style={{ borderTop: '1px solid var(--rule)', paddingTop: 10 }}>
+          <span className="cap">{x.n === 1 ? 'You' : `Friend ${x.n - 1}`} · {money(x.amount)}</span>
+          {x.paid ? <span className="cap gold">Paid ✓</span> : x.n === 1 ? <a className="link cap gold" href={x.link}>Pay mine →</a> : <button className="link cap gold" onClick={() => send(x)}>{sent[x.n] ? 'Sent · send again' : 'Send link'}</button>}
+        </div>
+      ))}
+      <div className="note">The photos unlock here once every share is paid. If the group doesn&rsquo;t finish within a day, everyone who paid gets their money back.</div>
+      {!paid && <button className="link cap dim" style={{ alignSelf: 'center', padding: 6 }} disabled={busy} onClick={cancel}>Cancel the split</button>}
+    </div>
+  );
+}
+
 function IgSwitch({ on, free, busy, set }) {
   return (
     <label className="check">

@@ -1,6 +1,7 @@
 import { db, store, json, fail, body, appUrl, clean, cleanPhone, cleanEmail, signMany, download } from '@/lib/server';
 import { entitlement, withSession, withComps, lineFor, refundStale, removeSessionFiles, ordered, packageFor, priceOf, checkoutPackage, CAP, GALLERY_DAYS } from '@/lib/core';
 import { startCheckout, confirmCheckout } from '@/lib/pay';
+import { openSplitFor, createSplit, expireSplits } from '@/lib/split';
 import { conciergeReply, aiOn } from '@/lib/ai';
 import { storyCopy, selfieCopy } from '@/lib/photos';
 import { nightLabel } from '@/lib/stamp';
@@ -46,7 +47,9 @@ async function get_(req, { params }) {
     for (const p of open || []) {
       if (p.stripe_session_id) await confirmCheckout(p.stripe_session_id).catch(() => false);
     }
+    await expireSplits().catch(() => 0);
   }
+  const sp = await openSplitFor(session.id);
   const [{ data: photosRaw }, { data: purchases }, { data: messages }] = await Promise.all([
     db().from('photos').select('*').eq('session_id', session.id).order('created_at', { ascending: true }),
     db().from('purchases').select('*').eq('session_id', session.id),
@@ -117,6 +120,12 @@ async function get_(req, { params }) {
       h: p.height,
       retouch: p.retouch || null,
     })),
+    split: sp && !ent.hasAll ? {
+      ways: sp.split.ways,
+      total: sp.split.total,
+      expiresAt: sp.split.expires_at,
+      shares: sp.shares.map((x, i) => ({ n: i + 1, amount: x.amount, paid: x.status === 'paid', link: `${appUrl(req)}/p/${x.share_token}` })),
+    } : null,
     tips: { presets: TIP_PRESETS, given: (purchases || []).filter((p) => p.status === 'paid').reduce((a, p) => a + (p.tip || 0), 0) },
     comped: ent.comped,
     hasAll: ent.hasAll,
@@ -243,6 +252,24 @@ async function post_(req, { params }) {
     const out = await startCheckout({ session, venue, pkg: 'tip', amount: 0, photoIds: [], prepaid: false, base: appUrl(req), tip });
     if (out.error) return fail(out.error, 502);
     return json({ url: out.url });
+  }
+
+  if (b.action === 'split') {
+    if (ent.hasAll) return fail('Everything is already yours.');
+    if (await openSplitFor(session.id)) return json({ ok: true });
+    const pkg = checkoutPackage(venue, picked.length, b.package === 'all');
+    const out = await createSplit({ session, venue, pkg, photoIds: picked, ways: Number(b.ways) || 2 });
+    if (out.error) return fail(out.error, 500);
+    return json({ ok: true });
+  }
+
+  if (b.action === 'split_cancel') {
+    const sp = await openSplitFor(session.id);
+    if (!sp) return json({ ok: true });
+    if (sp.shares.some((x) => x.status === 'paid')) return fail('Someone already paid their share, so this split stays open.');
+    await db().from('purchases').delete().eq('split_id', sp.split.id).eq('status', 'pending');
+    await db().from('splits').delete().eq('id', sp.split.id);
+    return json({ ok: true });
   }
 
   if (b.action === 'checkout') {

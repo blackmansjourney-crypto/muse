@@ -1,5 +1,6 @@
 import { db, json, fail, appUrl } from '@/lib/server';
 import { refundStale, removeSessionFiles } from '@/lib/core';
+import { expireSplits } from '@/lib/split';
 import { sendEmail } from '@/lib/email';
 import { sendSms } from '@/lib/sms';
 import { guard } from '@/lib/log';
@@ -19,6 +20,7 @@ async function get_(req) {
   const out = { refunded: 0, nudged: 0, reminded: 0, purged: 0, recaps: 0 };
 
   out.refunded = await refundStale(null);
+  out.splitsRefunded = await expireSplits();
 
   // One reminder, the day before the gallery closes, only to guests who have not bought.
   const { data: closing } = await db()
