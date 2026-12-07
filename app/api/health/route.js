@@ -20,7 +20,9 @@ export async function GET() {
   const out = {
     ok: checks.database && checks.storage,
     ...checks,
-    payments: !key ? 'off' : key.startsWith('sk_live') ? 'LIVE' : 'test',
+    payments: !key ? 'off' : key.trim().startsWith('sk_live') || key.trim().startsWith('rk_live') ? 'LIVE' : 'test',
+    // Only the kind of key (like sk_live or pk_test), never the key itself.
+    paymentsKey: !key ? 'none' : (key !== key.trim() ? 'has-spaces ' : '') + ((key.trim().match(/^(sk|rk|pk)_(live|test)_/) || [])[0]?.slice(0, -1) || 'not-a-stripe-key'),
     email: !!process.env.RESEND_API_KEY,
     texts: smsOn(),
     concierge: aiOn(),
